@@ -1,0 +1,10 @@
+name: "soong-librga"
+
+description: "Rockchip RGA (2D graphics accelerator) library"
+third_party {
+  license_type: NOTICE
+  url {
+    type: HOMEPAGE
+    value: "https://www.rock-chips.com"
+  }
+}
