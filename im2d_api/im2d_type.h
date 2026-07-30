@@ -278,6 +278,9 @@ typedef enum {
     IM_CFA_PATTERN_3x3_RGBGBRBRG = 0x1000,  /* 3x3 CFA pattern: RGB; GBR; BRG */
     IM_CFA_PATTERN_3x3_GBRBRGRGB,           /* 3x3 CFA pattern: GBR; BRG; RGB */
     IM_CFA_PATTERN_3x3_RBGGRBBGR,           /* 3x3 CFA pattern: RBG; GRB; BGR */
+    IM_CFA_PATTERN_3x3_BRGRGBGBR,           /* 3x3 CFA pattern: BRG; RGB; GBR */
+    IM_CFA_PATTERN_3x3_BGRRBGGRB,           /* 3x3 CFA pattern: BGR; RBG; GRB */
+    IM_CFA_PATTERN_3x3_GRBBGRRBG,           /* 3x3 CFA pattern: GRB; BGR; RBG */
 
     IM_CFA_PATTERN_2x2_BWGR = 0x2000,       /* 2x2 CFA pattern: BW; GR */
     IM_CFA_PATTERN_2x2_RGWB,                /* 2x2 CFA pattern: RG; WB */

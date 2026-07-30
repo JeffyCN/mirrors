@@ -278,6 +278,69 @@ const struct rga_cfa_c2p_info g_pattern_table[] = {
         .name = "3x3_RBGGRBBGR"
     },
     {
+        .pattern = IM_CFA_PATTERN_3x3_BRGRGBGBR,
+        .panel_mode = RGA2_CFA_PATTERN_COLOR_PANEL,
+        .c2p_id = RGA2_CFA_C2P_ID_3x3,
+        .apattern = (union rga2_cfa_apattern){
+            .bits = {
+                .sw_cfa_c2p_apattern0 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern1 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern2 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern3 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern4 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern5 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern6 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern7 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern8 = RGA2_CFA_APATTERN_R,
+            },
+        },
+        .dither_coe05 = 0x6338443,
+        .dither_coe6b = 0x2310444,
+        .name = "3x3_BRGRGBGBR"
+    },
+    {
+        .pattern = IM_CFA_PATTERN_3x3_BGRRBGGRB,
+        .panel_mode = RGA2_CFA_PATTERN_COLOR_PANEL,
+        .c2p_id = RGA2_CFA_C2P_ID_3x3,
+        .apattern = (union rga2_cfa_apattern){
+            .bits = {
+                .sw_cfa_c2p_apattern0 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern1 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern2 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern3 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern4 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern5 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern6 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern7 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern8 = RGA2_CFA_APATTERN_B,
+            },
+        },
+        .dither_coe05 = 0xE411043,
+        .dither_coe6b = 0x4110C21,
+        .name = "3x3_BGRRBGGRB"
+    },
+    {
+        .pattern = IM_CFA_PATTERN_3x3_GRBBGRRBG,
+        .panel_mode = RGA2_CFA_PATTERN_COLOR_PANEL,
+        .c2p_id = RGA2_CFA_C2P_ID_3x3,
+        .apattern = (union rga2_cfa_apattern){
+            .bits = {
+                .sw_cfa_c2p_apattern0 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern1 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern2 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern3 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern4 = RGA2_CFA_APATTERN_G,
+                .sw_cfa_c2p_apattern5 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern6 = RGA2_CFA_APATTERN_R,
+                .sw_cfa_c2p_apattern7 = RGA2_CFA_APATTERN_B,
+                .sw_cfa_c2p_apattern8 = RGA2_CFA_APATTERN_G,
+            },
+        },
+        .dither_coe05 = 0xE411043,
+        .dither_coe6b = 0x4110C21,
+        .name = "3x3_GRBBGRRBG"
+    },
+    {
         .pattern = IM_CFA_PATTERN_2x2_BWGR,
         .panel_mode = RGA2_CFA_PATTERN_COLOR_PANEL,
         .c2p_id = RGA2_CFA_C2P_ID_2x2,
@@ -2273,6 +2336,9 @@ static uint32_t rga_cfa_get_pattern_mode(uint32_t pattern) {
         case IM_CFA_PATTERN_3x3_RGBGBRBRG:
         case IM_CFA_PATTERN_3x3_GBRBRGRGB:
         case IM_CFA_PATTERN_3x3_RBGGRBBGR:
+        case IM_CFA_PATTERN_3x3_BRGRGBGBR:
+        case IM_CFA_PATTERN_3x3_BGRRBGGRB:
+        case IM_CFA_PATTERN_3x3_GRBBGRRBG:
         case IM_CFA_PATTERN_2x2_BWGR:
         case IM_CFA_PATTERN_2x2_RGWB:
         case IM_CFA_PATTERN_2x6_GBBRRGRRGGBB:

@@ -225,6 +225,12 @@ const char * string_cfa_pattern(uint32_t pattern) {
             return "3x3 GBRBRGRGB";
         case IM_CFA_PATTERN_3x3_RBGGRBBGR:
             return "3x3 RBGGRBBGR";
+        case IM_CFA_PATTERN_3x3_BRGRGBGBR:
+            return "3x3 BRGRGBGBR";
+        case IM_CFA_PATTERN_3x3_BGRRBGGRB:
+            return "3x3 BGRRBGGRB";
+        case IM_CFA_PATTERN_3x3_GRBBGRRBG:
+            return "3x3 GRBBGRRBG";
         case IM_CFA_PATTERN_2x2_BWGR:
             return "2x2 BWGR";
         case IM_CFA_PATTERN_2x2_RGWB:
