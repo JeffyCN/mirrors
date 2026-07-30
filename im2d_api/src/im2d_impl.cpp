@@ -2433,9 +2433,9 @@ static int rga_generate_cfa_config(struct rga_req *req, rga_buffer_t *src, rga_b
 
     /* post-process */
     ctrl1.bits.sw_cfa_dither_en = (cfa->dither & IM_CFA_DITHER_FLAG_ENABLE) ? 1 : 0;
-    ctrl1.bits.sw_cfa_modulate_lps_en = (cfa->filter & IM_CFA_A2_MODULATE_LPS) ? true : false;
-    ctrl1.bits.sw_cfa_modulate_hps_en = (cfa->filter & IM_CFA_A2_MODULATE_HPS) ? true : false;
-    ctrl1.bits.sw_cfa_modulate_err_en = (cfa->filter & IM_CFA_A2_MODULATE_ERR) ? true : false;
+    ctrl1.bits.sw_cfa_modulate_lps_en = (cfa->a2_modulate & IM_CFA_A2_MODULATE_LPS) ? true : false;
+    ctrl1.bits.sw_cfa_modulate_hps_en = (cfa->a2_modulate & IM_CFA_A2_MODULATE_HPS) ? true : false;
+    ctrl1.bits.sw_cfa_modulate_err_en = (cfa->a2_modulate & IM_CFA_A2_MODULATE_ERR) ? true : false;
     ctrl1.bits.sw_cfa_cfa_mode = rga_cfa_get_mode(cfa->type);
     ctrl1.bits.sw_cfa_clr_low4bit_en = (cfa->dither & IM_CFA_DITHER_FLAG_CLEAR_LOW_4BITS) ? true : false;
     ctrl1.bits.sw_cfa_comps_en = (cfa->comps_level > 0 && cfa->src1_handle > 0 && cfa->dst1_handle > 0) ? true : false;
@@ -2452,8 +2452,8 @@ static int rga_generate_cfa_config(struct rga_req *req, rga_buffer_t *src, rga_b
             ctrl1.bits.sw_cfa_out_fmt = RGA2_CFA_8BIT;
             break;
     }
-    ctrl1.bits.sw_cfa_sharp_level = MIN(cfa->sharpen_gain, 128); // [0, 128]
-    ctrl1.bits.sw_cfa_comps_level = MIN(cfa->comps_level, 128) >> 1; // [0, 64]
+    ctrl1.bits.sw_cfa_sharp_level = MIN(cfa->sharpen_gain, 127); // [0, 127]
+    ctrl1.bits.sw_cfa_comps_level = MIN(cfa->comps_level >> 1, 63); // [0, 63]
 
     req->cfa_enable = true;
 
