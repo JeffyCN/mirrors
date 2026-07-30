@@ -2438,7 +2438,11 @@ static int rga_generate_cfa_config(struct rga_req *req, rga_buffer_t *src, rga_b
     ctrl1.bits.sw_cfa_modulate_err_en = (cfa->a2_modulate & IM_CFA_A2_MODULATE_ERR) ? true : false;
     ctrl1.bits.sw_cfa_cfa_mode = rga_cfa_get_mode(cfa->type);
     ctrl1.bits.sw_cfa_clr_low4bit_en = (cfa->dither & IM_CFA_DITHER_FLAG_CLEAR_LOW_4BITS) ? true : false;
-    ctrl1.bits.sw_cfa_comps_en = (cfa->comps_level > 0 && cfa->src1_handle > 0 && cfa->dst1_handle > 0) ? true : false;
+    /*
+     * Always enable compensation to ensure there is pattern output as a reference from the previous
+     * frame when the next frame's comps_level is non-zero.
+     */
+    ctrl1.bits.sw_cfa_comps_en = (cfa->type == IM_CFA_TYPE_A2 && cfa->src1_handle > 0 && cfa->dst1_handle > 0) ? true : false;
     ctrl1.bits.sw_cfa_pat_out_en = cfa->dst1_handle > 0 ? true : false;
     switch (dst->format) {
         case RK_FORMAT_Y4:
