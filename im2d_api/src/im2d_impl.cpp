@@ -2457,7 +2457,7 @@ static int rga_generate_cfa_config(struct rga_req *req, rga_buffer_t *src, rga_b
             break;
     }
     ctrl1.bits.sw_cfa_sharp_level = MIN(cfa->sharpen_gain, 127); // [0, 127]
-    ctrl1.bits.sw_cfa_comps_level = MIN(cfa->comps_level >> 1, 63); // [0, 63]
+    ctrl1.bits.sw_cfa_comps_level = MIN(cfa->comps_level, 63); // [0, 63]
 
     req->cfa_enable = true;
 
