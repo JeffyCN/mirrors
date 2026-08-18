@@ -1103,46 +1103,24 @@ int RgaBlit(rga_info *src, rga_info *dst, rga_info *src1) {
     if (ctx->mVersion <= (float)1.003) {
         srcMmuFlag = dstMmuFlag = src1MmuFlag = 1;
 
-#if defined(__arm64__) || defined(__aarch64__)
-        NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH * 5/4,
+        NormalRgaSetSrcVirtualInfo(&rgaReg, (uintptr_t)srcBuf,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH * 5/4,
                                    srcVirW, srcVirH,
                                    RkRgaGetRgaFormat(relSrcRect.format),0);
         /* src1 */
         if (src1)
-            NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)src1Buf,
-                                       (unsigned long)src1Buf + src1VirW * src1VirH,
-                                       (unsigned long)src1Buf + src1VirW * src1VirH * 5/4,
+            NormalRgaSetPatVirtualInfo(&rgaReg, (uintptr_t)src1Buf,
+                                       (uintptr_t)src1Buf + src1VirW * src1VirH,
+                                       (uintptr_t)src1Buf + src1VirW * src1VirH * 5/4,
                                        src1VirW, src1VirH, &clip,
                                        RkRgaGetRgaFormat(relSrc1Rect.format),0);
         /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+        NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-        NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH * 5/4,
-                                   srcVirW, srcVirH,
-                                   RkRgaGetRgaFormat(relSrcRect.format),0);
-        /* src1 */
-        if (src1)
-            NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)src1Buf,
-                                       (unsigned int)src1Buf + src1VirW * src1VirH,
-                                       (unsigned int)src1Buf + src1VirW * src1VirH * 5/4,
-                                       src1VirW, src1VirH, &clip,
-                                       RkRgaGetRgaFormat(relSrc1Rect.format),0);
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-
-#endif
         /* the version 1.005 is different to assign fd from version 2.0 and above */
     } else if (ctx->mVersion < (float)1.6) {
         /*Src*/
@@ -1160,19 +1138,11 @@ int RgaBlit(rga_info *src, rga_info *dst, rga_info *src1) {
                 srcMmuFlag = 1;
             if (src && srcBuf == src->phyAddr)
                 srcMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                       (unsigned long)srcBuf + srcVirW * srcVirH,
-                                       (unsigned long)srcBuf + srcVirW * srcVirH * 5/4,
+            NormalRgaSetSrcVirtualInfo(&rgaReg, (uintptr_t)srcBuf,
+                                       (uintptr_t)srcBuf + srcVirW * srcVirH,
+                                       (uintptr_t)srcBuf + srcVirW * srcVirH * 5/4,
                                        srcVirW, srcVirH,
                                        RkRgaGetRgaFormat(relSrcRect.format),0);
-#else
-            NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned int)srcBuf,
-                                       (unsigned int)srcBuf + srcVirW * srcVirH,
-                                       (unsigned int)srcBuf + srcVirW * srcVirH * 5/4,
-                                       srcVirW, srcVirH,
-                                       RkRgaGetRgaFormat(relSrcRect.format),0);
-#endif
         }
         /* src1 */
         if (src1) {
@@ -1191,19 +1161,11 @@ int RgaBlit(rga_info *src, rga_info *dst, rga_info *src1) {
                     src1MmuFlag = 1;
                 if (src1Buf == src1->phyAddr)
                     src1MmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-                NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)src1Buf,
-                                           (unsigned long)src1Buf + src1VirW * src1VirH,
-                                           (unsigned long)src1Buf + src1VirW * src1VirH * 5/4,
+                NormalRgaSetPatVirtualInfo(&rgaReg, (uintptr_t)src1Buf,
+                                           (uintptr_t)src1Buf + src1VirW * src1VirH,
+                                           (uintptr_t)src1Buf + src1VirW * src1VirH * 5/4,
                                            src1VirW, src1VirH, &clip,
                                            RkRgaGetRgaFormat(relSrc1Rect.format),0);
-#else
-                NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned int)src1Buf,
-                                           (unsigned int)src1Buf + src1VirW * src1VirH,
-                                           (unsigned int)src1Buf + src1VirW * src1VirH * 5/4,
-                                           src1VirW, src1VirH, &clip,
-                                           RkRgaGetRgaFormat(relSrc1Rect.format),0);
-#endif
             }
         }
         /*dst*/
@@ -1222,19 +1184,11 @@ int RgaBlit(rga_info *src, rga_info *dst, rga_info *src1) {
                 dstMmuFlag = 1;
             if (dst && dstBuf == dst->phyAddr)
                 dstMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+            NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                        dstVirW, dstVirH, &clip,
                                        RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned int)dstBuf,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                       dstVirW, dstVirH, &clip,
-                                       RkRgaGetRgaFormat(relDstRect.format),0);
-#endif
         }
     } else {
         if (src && src->hnd)
@@ -1272,47 +1226,25 @@ int RgaBlit(rga_info *src, rga_info *dst, rga_info *src1) {
         if (dst && dstFd == dst->fd)
             dstMmuFlag = dst->mmuFlag ? 1 : 0;
 
-#if defined(__arm64__) || defined(__aarch64__)
         NormalRgaSetSrcVirtualInfo(&rgaReg, srcFd != -1 ? srcFd : 0,
-                                   (unsigned long)srcBuf,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH,
+                                   (uintptr_t)srcBuf,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH,
                                    srcVirW, srcVirH,
                                    RkRgaGetRgaFormat(relSrcRect.format),0);
         /* src1 */
         if (src1)
             NormalRgaSetPatVirtualInfo(&rgaReg, src1Fd != -1 ? src1Fd : 0,
-                                       (unsigned long)src1Buf,
-                                       (unsigned long)src1Buf + src1VirW * src1VirH,
+                                       (uintptr_t)src1Buf,
+                                       (uintptr_t)src1Buf + src1VirW * src1VirH,
                                        src1VirW, src1VirH, &clip,
                                        RkRgaGetRgaFormat(relSrc1Rect.format),0);
         /*dst*/
         NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
 
-#else
-        NormalRgaSetSrcVirtualInfo(&rgaReg, srcFd != -1 ? srcFd : 0,
-                                   (unsigned int)srcBuf,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH,
-                                   srcVirW, srcVirH,
-                                   RkRgaGetRgaFormat(relSrcRect.format),0);
-        /* src1 */
-        if (src1)
-            NormalRgaSetPatVirtualInfo(&rgaReg, src1Fd != -1 ? src1Fd : 0,
-                                       (unsigned int)src1Buf,
-                                       (unsigned int)src1Buf + src1VirW * src1VirH,
-                                       src1VirW, src1VirH, &clip,
-                                       RkRgaGetRgaFormat(relSrc1Rect.format),0);
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned int)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-
-#endif
     }
 
     /* set effective area of src and dst. */
@@ -1633,21 +1565,12 @@ int RgaCollorFill(rga_info *dst) {
     clip.ymax = dstActH - 1;
 
     if (ctx->mVersion <= 1.003) {
-#if defined(__arm64__) || defined(__aarch64__)
         /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+        NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned int)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-#endif
     } else if (ctx->mVersion < 1.6 ) {
         /*dst*/
         if (dstFd != -1) {
@@ -1665,19 +1588,11 @@ int RgaCollorFill(rga_info *dst) {
                 dstMmuFlag = 1;
             if (dst && dstBuf == dst->phyAddr)
                 dstMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+            NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                        dstVirW, dstVirH, &clip,
                                        RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned int)dstBuf,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                       dstVirW, dstVirH, &clip,
-                                       RkRgaGetRgaFormat(relDstRect.format),0);
-#endif
         }
     } else {
         if (dst && dst->hnd)
@@ -1690,21 +1605,12 @@ int RgaCollorFill(rga_info *dst) {
             dstMmuFlag = dstType ? 1 : 0;
         if (dst && dstFd == dst->fd)
             dstMmuFlag = dst->mmuFlag ? 1 : 0;
-#if defined(__arm64__) || defined(__aarch64__)
         /*dst*/
         NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned int)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-#endif
     }
 
     if (NormalRgaIsYuvFormat(RkRgaGetRgaFormat(relDstRect.format))) {
@@ -2101,44 +2007,23 @@ int RgaCollorPalette(rga_info *src, rga_info *dst, rga_info *lut) {
     if (ctx->mVersion <= (float)1.003) {
         srcMmuFlag = dstMmuFlag = lutMmuFlag = 1;
 
-#if defined(__arm64__) || defined(__aarch64__)
-        NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH * 5/4,
+        NormalRgaSetSrcVirtualInfo(&rgaReg, (uintptr_t)srcBuf,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH * 5/4,
                                    srcVirW, srcVirH,
                                    RkRgaGetRgaFormat(relSrcRect.format),0);
         /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+        NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
         /*lut*/
-        NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)lutBuf,
-                                   (unsigned long)lutBuf + lutVirW * lutVirH,
-                                   (unsigned long)lutBuf + lutVirW * lutVirH * 5/4,
+        NormalRgaSetPatVirtualInfo(&rgaReg, (uintptr_t)lutBuf,
+                                   (uintptr_t)lutBuf + lutVirW * lutVirH,
+                                   (uintptr_t)lutBuf + lutVirW * lutVirH * 5/4,
                                    lutVirW, lutVirH, &clip,
                                    RkRgaGetRgaFormat(relLutRect.format),0);
-#else
-        NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH * 5/4,
-                                   srcVirW, srcVirH,
-                                   RkRgaGetRgaFormat(relSrcRect.format),0);
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-        /*lut*/
-        NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)lutBuf,
-                                   (unsigned int)lutBuf + lutVirW * lutVirH,
-                                   (unsigned int)lutBuf + lutVirW * lutVirH * 5/4,
-                                   lutVirW, lutVirH, &clip,
-                                   RkRgaGetRgaFormat(relLutRect.format),0);
-
-#endif
         /* the version 1.005 is different to assign fd from version 2.0 and above */
     } else if (ctx->mVersion < (float)1.6) {
         /*Src*/
@@ -2156,19 +2041,11 @@ int RgaCollorPalette(rga_info *src, rga_info *dst, rga_info *lut) {
                 srcMmuFlag = 1;
             if (src && srcBuf == src->phyAddr)
                 srcMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned long)srcBuf,
-                                       (unsigned long)srcBuf + srcVirW * srcVirH,
-                                       (unsigned long)srcBuf + srcVirW * srcVirH * 5/4,
+            NormalRgaSetSrcVirtualInfo(&rgaReg, (uintptr_t)srcBuf,
+                                       (uintptr_t)srcBuf + srcVirW * srcVirH,
+                                       (uintptr_t)srcBuf + srcVirW * srcVirH * 5/4,
                                        srcVirW, srcVirH,
                                        RkRgaGetRgaFormat(relSrcRect.format),0);
-#else
-            NormalRgaSetSrcVirtualInfo(&rgaReg, (unsigned int)srcBuf,
-                                       (unsigned int)srcBuf + srcVirW * srcVirH,
-                                       (unsigned int)srcBuf + srcVirW * srcVirH * 5/4,
-                                       srcVirW, srcVirH,
-                                       RkRgaGetRgaFormat(relSrcRect.format),0);
-#endif
         }
         /*dst*/
         if (dstFd != -1) {
@@ -2186,19 +2063,11 @@ int RgaCollorPalette(rga_info *src, rga_info *dst, rga_info *lut) {
                 dstMmuFlag = 1;
             if (dst && dstBuf == dst->phyAddr)
                 dstMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned long)dstBuf,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH,
-                                       (unsigned long)dstBuf + dstVirW * dstVirH * 5/4,
+            NormalRgaSetDstVirtualInfo(&rgaReg, (uintptr_t)dstBuf,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH,
+                                       (uintptr_t)dstBuf + dstVirW * dstVirH * 5/4,
                                        dstVirW, dstVirH, &clip,
                                        RkRgaGetRgaFormat(relDstRect.format),0);
-#else
-            NormalRgaSetDstVirtualInfo(&rgaReg, (unsigned int)dstBuf,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH,
-                                       (unsigned int)dstBuf + dstVirW * dstVirH * 5/4,
-                                       dstVirW, dstVirH, &clip,
-                                       RkRgaGetRgaFormat(relDstRect.format),0);
-#endif
         }
         /*lut*/
         if (lutFd != -1) {
@@ -2216,19 +2085,11 @@ int RgaCollorPalette(rga_info *src, rga_info *dst, rga_info *lut) {
                 lutMmuFlag = 1;
             if (lut && lutBuf == lut->phyAddr)
                 lutMmuFlag = 0;
-#if defined(__arm64__) || defined(__aarch64__)
-            NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned long)lutBuf,
-                                       (unsigned long)lutBuf + lutVirW * lutVirH,
-                                       (unsigned long)lutBuf + lutVirW * lutVirH * 5/4,
+            NormalRgaSetPatVirtualInfo(&rgaReg, (uintptr_t)lutBuf,
+                                       (uintptr_t)lutBuf + lutVirW * lutVirH,
+                                       (uintptr_t)lutBuf + lutVirW * lutVirH * 5/4,
                                        lutVirW, lutVirH, &clip,
                                        RkRgaGetRgaFormat(relLutRect.format),0);
-#else
-            NormalRgaSetPatVirtualInfo(&rgaReg, (unsigned int)lutBuf,
-                                       (unsigned int)lutBuf + lutVirW * lutVirH,
-                                       (unsigned int)lutBuf + lutVirW * lutVirH * 5/4,
-                                       lutVirW, lutVirH, &clip,
-                                       RkRgaGetRgaFormat(relLutRect.format),0);
-#endif
         }
     } else {
         if (src && src->hnd)
@@ -2264,45 +2125,24 @@ int RgaCollorPalette(rga_info *src, rga_info *dst, rga_info *lut) {
         if (lut && lutFd == lut->fd)
             lutMmuFlag = lut->mmuFlag ? 1 : 0;
 
-#if defined(__arm64__) || defined(__aarch64__)
         NormalRgaSetSrcVirtualInfo(&rgaReg, srcFd != -1 ? srcFd : 0,
-                                   (unsigned long)srcBuf,
-                                   (unsigned long)srcBuf + srcVirW * srcVirH,
+                                   (uintptr_t)srcBuf,
+                                   (uintptr_t)srcBuf + srcVirW * srcVirH,
                                    srcVirW, srcVirH,
                                    RkRgaGetRgaFormat(relSrcRect.format),0);
         /*dst*/
         NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned long)dstBuf,
-                                   (unsigned long)dstBuf + dstVirW * dstVirH,
+                                   (uintptr_t)dstBuf,
+                                   (uintptr_t)dstBuf + dstVirW * dstVirH,
                                    dstVirW, dstVirH, &clip,
                                    RkRgaGetRgaFormat(relDstRect.format),0);
 
         /*lut*/
         NormalRgaSetPatVirtualInfo(&rgaReg, lutFd != -1 ? lutFd : 0,
-                                   (unsigned long)lutBuf,
-                                   (unsigned long)lutBuf + lutVirW * lutVirH,
+                                   (uintptr_t)lutBuf,
+                                   (uintptr_t)lutBuf + lutVirW * lutVirH,
                                    lutVirW, lutVirH, &clip,
                                    RkRgaGetRgaFormat(relLutRect.format),0);
-#else
-        NormalRgaSetSrcVirtualInfo(&rgaReg, srcFd != -1 ? srcFd : 0,
-                                   (unsigned int)srcBuf,
-                                   (unsigned int)srcBuf + srcVirW * srcVirH,
-                                   srcVirW, srcVirH,
-                                   RkRgaGetRgaFormat(relSrcRect.format),0);
-        /*dst*/
-        NormalRgaSetDstVirtualInfo(&rgaReg, dstFd != -1 ? dstFd : 0,
-                                   (unsigned int)dstBuf,
-                                   (unsigned int)dstBuf + dstVirW * dstVirH,
-                                   dstVirW, dstVirH, &clip,
-                                   RkRgaGetRgaFormat(relDstRect.format),0);
-        /*lut*/
-        NormalRgaSetPatVirtualInfo(&rgaReg, lutFd != -1 ? lutFd : 0,
-                                  (unsigned int)lutBuf,
-                                  (unsigned int)lutBuf + lutVirW * lutVirH,
-                                  lutVirW, lutVirH, &clip,
-                                  RkRgaGetRgaFormat(relLutRect.format),0);
-
-#endif
     }
 
     /* set effective area of src and dst. */
