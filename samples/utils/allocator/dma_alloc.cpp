@@ -33,7 +33,6 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <sys/poll.h>
 #include <unistd.h>
 #include <stdbool.h>
 #include <sys/eventfd.h>
