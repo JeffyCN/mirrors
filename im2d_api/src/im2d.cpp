@@ -362,6 +362,10 @@ IM_API rga_buffer_t wrapbuffer_handle(buffer_handle_t hnd) {
         rd_mode = get_mode_from_android_hal(format);
     }
 
+    if (is_yuv10bit_need_byte_stride_format(format) &&
+        rd_mode == IM_RASTER_MODE)
+        wstride = rga_gralloc_get_handle_byte_stride(hnd);
+
     set_default_rga_buffer(&buffer, width, height, format, wstride, hstride);
 
     if (buffer.wstride % 16) {

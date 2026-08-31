@@ -75,6 +75,21 @@ bool is_yuv_format(int format) {
     return ret;
 }
 
+bool is_yuv10bit_need_byte_stride_format(int format) {
+    bool ret = false;
+
+    switch (format) {
+        case RK_FORMAT_YCbCr_420_SP_10B:
+        case RK_FORMAT_YCrCb_420_SP_10B:
+        case RK_FORMAT_YCbCr_422_10b_SP:
+        case RK_FORMAT_YCrCb_422_10b_SP:
+            ret = true;
+            break;
+    }
+
+    return ret;
+}
+
 bool is_rgb_format(int format) {
     bool ret = false;
 

@@ -40,6 +40,7 @@
 
 bool is_bpp_format(int format);
 bool is_yuv_format(int format);
+bool is_yuv10bit_need_byte_stride_format(int format);
 bool is_rgb_format(int format);
 bool is_alpha_format(int format);
 bool is_full_range(int color_space_mode);
