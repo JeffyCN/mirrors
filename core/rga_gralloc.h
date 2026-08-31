@@ -29,6 +29,7 @@ int rga_gralloc_get_handle_width(buffer_handle_t handle);
 int rga_gralloc_get_handle_height(buffer_handle_t handle);
 int rga_gralloc_get_handle_stride(buffer_handle_t handle);
 int rga_gralloc_get_handle_height_stride(buffer_handle_t handle);
+int rga_gralloc_get_handle_byte_stride(buffer_handle_t handle);
 int rga_gralloc_get_handle_format(buffer_handle_t handle);
 int rga_gralloc_get_handle_size(buffer_handle_t handle);
 uint32_t rga_gralloc_get_handle_drm_fourcc(buffer_handle_t handle);

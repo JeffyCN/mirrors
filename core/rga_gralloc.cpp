@@ -80,6 +80,10 @@
 #define GRALLOC_MODULE_PERFORM_GET_HADNLE_STRIDE 0x0810000C
 #endif
 
+#ifndef GRALLOC_MODULE_PERFORM_GET_HADNLE_BYTE_STRIDE
+#define GRALLOC_MODULE_PERFORM_GET_HADNLE_BYTE_STRIDE 0x0810000E
+#endif
+
 #ifndef GRALLOC_MODULE_PERFORM_GET_HADNLE_FORMAT
 #define GRALLOC_MODULE_PERFORM_GET_HADNLE_FORMAT 0x08100010
 #endif
@@ -281,6 +285,29 @@ int rga_gralloc_get_handle_height_stride(buffer_handle_t handle) {
     }
 
     return (int)pixel_height_stride;
+}
+
+int rga_gralloc_get_handle_byte_stride(buffer_handle_t handle) {
+    int ret = 0;
+    int byte_stride;
+
+#if USE_GRALLOC_4
+    int err = gralloc4::get_byte_stride(handle, &byte_stride);
+    ret = (err != android::OK) ? -EINVAL : 0;
+#elif USE_GRALLOC_5
+    int err = gralloc5::get_byte_stride(handle, &byte_stride);
+    ret = (err != android::OK) ? -EINVAL : 0;
+#else
+    ret = rga_gralloc_perform_backend(handle,
+                                      GRALLOC_MODULE_PERFORM_GET_HADNLE_BYTE_STRIDE, &byte_stride);
+#endif /* #if USE_GRALLOC_4 */
+
+    if (ret != 0) {
+        ALOGE("cannot get byte_stride from gralloc");
+        return ret;
+    }
+
+    return (int)byte_stride;
 }
 
 int rga_gralloc_get_handle_format(buffer_handle_t handle) {
