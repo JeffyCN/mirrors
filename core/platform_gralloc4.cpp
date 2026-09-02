@@ -467,7 +467,7 @@ status_t importBuffer(buffer_handle_t rawHandle, buffer_handle_t* outHandle)
     return static_cast<status_t>((ret.isOk()) ? error : kTransactionError);
 }
 
-void freeBuffer(buffer_handle_t handle)
+status_t freeBuffer(buffer_handle_t handle)
 {
     auto &mapper = get_service();
     auto buffer = const_cast<native_handle_t*>(handle);
@@ -478,6 +478,8 @@ void freeBuffer(buffer_handle_t handle)
     {
         ALOGE("freeBuffer(%p) failed: %d", handle, error);
     }
+
+    return static_cast<status_t>(error);
 }
 
 status_t lock(buffer_handle_t bufferHandle,

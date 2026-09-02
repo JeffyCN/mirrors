@@ -35,6 +35,8 @@
 #include "platform_gralloc5.h"
 #else /* Gralloc 0.3 */
 
+#include <cutils/native_handle.h>
+
 #if (defined(ANDROID_7_DRM) && !defined(RK3368))
 #include <hardware/gralloc.h>
 #else
@@ -466,6 +468,101 @@ void *rga_gralloc_get_handle_virtual_addr(buffer_handle_t handle) {
 #endif /* #if USE_GRALLOC_4 */
 
     return buf;
+}
+
+int rga_gralloc_import_buffer_handle(buffer_handle_t rawHandle, buffer_handle_t* outHandle) {
+#if USE_GRALLOC_4
+    int err = gralloc4::importBuffer(rawHandle, outHandle);
+    if (err != android::OK) {
+        ALOGE("Failed to import buffer, err : %d", err);
+        return -1;
+    }
+    return 0;
+#elif USE_GRALLOC_5
+    int err = gralloc5::importBuffer(rawHandle, outHandle);
+    if (err != android::OK) {
+        ALOGE("Failed to import buffer, err : %d", err);
+        return -1;
+    }
+    return 0;
+#else
+    int ret = 0;
+
+    native_handle_t* copy_handle = native_handle_clone(rawHandle);
+    if (copy_handle == NULL) {
+        ALOGE("%s : native_handle_clone fail, handle=%p", __FUNCTION__, rawHandle);
+        return -1;
+    }
+
+    if (!g_gralloc) {
+        ret = rga_get_gralloc_module();
+        if (ret < 0) {
+            native_handle_close(copy_handle);
+            native_handle_delete(copy_handle);
+            ALOGE("%s : cann't get gralloc module, handle=%p", __FUNCTION__, rawHandle);
+            return -1;
+        }
+    }
+
+    if (g_gralloc->registerBuffer)
+        ret = g_gralloc->registerBuffer(g_gralloc, copy_handle);
+    else
+        ret = -EINVAL;
+
+    if (ret != 0) {
+        native_handle_close(copy_handle);
+        native_handle_delete(copy_handle);
+        ALOGE("%s : cann't register handle=%p, ret=%d", __FUNCTION__, rawHandle, ret);
+        return -1;
+    }
+
+    *outHandle = copy_handle;
+
+    return 0;
+#endif
+}
+
+int rga_gralloc_free_buffer_handle(buffer_handle_t importedHandle) {
+#if USE_GRALLOC_4
+    int err = gralloc4::freeBuffer(importedHandle);
+    if (err != android::OK) {
+        ALOGE("Failed to free buffer, err : %d", err);
+        return -1;
+    }
+    return 0;
+#elif USE_GRALLOC_5
+    int err = gralloc5::freeBuffer(importedHandle);
+    if (err != android::OK) {
+        ALOGE("Failed to free buffer, err : %d", err);
+        return -1;
+    }
+    return 0;
+#else
+    int ret = 0;
+
+    if (!g_gralloc) {
+        ret = rga_get_gralloc_module();
+        if (ret < 0) {
+            ALOGE("%s : cann't get gralloc module, handle=%p", __FUNCTION__, importedHandle);
+            return -1;
+        }
+    }
+
+    if (g_gralloc->unregisterBuffer)
+        ret = g_gralloc->unregisterBuffer(g_gralloc, importedHandle);
+    else
+        ret = -EINVAL;
+
+    if (ret != 0) {
+        ALOGE("%s : cann't unregister handle=%p, ret=%d", __FUNCTION__, importedHandle, ret);
+        return -1;
+    }
+
+    native_handle_close(importedHandle);
+    native_handle_delete(const_cast<native_handle_t*>(importedHandle));
+
+    return 0;
+#endif
 }
 
 #endif /* #ifdef ANDROID */
