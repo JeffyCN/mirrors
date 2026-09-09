@@ -2536,14 +2536,42 @@ static int rga_generate_csc_config(struct rga_req *req, rga_info_table_entry *ha
             const_csc_mode |= mode & IM_RGB_TO_YUV_MASK;
         else if (mode != 0)
             need_full_csc = true;
-    } else {
+    } else if (is_fill) {
         mode = rga_get_csc_mode(hardware,
-                                is_fill ? IM_RGB_FULL_RANGE : src->color_space_mode,
+                                IM_RGB_FULL_RANGE,
                                 dst->color_space_mode);
-        if (mode & (IM_YUV_TO_RGB_MASK | IM_RGB_TO_YUV_MASK))
-            const_csc_mode |= mode & (IM_YUV_TO_RGB_MASK | IM_RGB_TO_YUV_MASK);
+        if (mode & IM_RGB_TO_YUV_MASK)
+            const_csc_mode |= mode & IM_RGB_TO_YUV_MASK;
         else if (mode != 0)
             need_full_csc = true;
+    } else {
+        mode = rga_get_csc_mode(hardware,
+                                src->color_space_mode,
+                                dst->color_space_mode);
+        if (mode & (IM_YUV_TO_RGB_MASK | IM_RGB_TO_YUV_MASK)) {
+            const_csc_mode |= mode & (IM_YUV_TO_RGB_MASK | IM_RGB_TO_YUV_MASK);
+        } else if (mode != 0) {
+            /* Prefer the const Y2R + R2Y combo over full CSC, whose
+             * supported combinations vary between hardware. */
+            mode = rga_get_csc_mode(hardware,
+                                    src->color_space_mode,
+                                    IM_RGB_FULL_RANGE);
+            if (mode & IM_YUV_TO_RGB_MASK)
+                const_csc_mode |= mode & IM_YUV_TO_RGB_MASK;
+            else if (mode != 0)
+                need_full_csc = true;
+
+            mode = rga_get_csc_mode(hardware,
+                                    IM_RGB_FULL_RANGE,
+                                    dst->color_space_mode);
+            if (mode & IM_RGB_TO_YUV_MASK)
+                const_csc_mode |= mode & IM_RGB_TO_YUV_MASK;
+            else if (mode != 0)
+                need_full_csc = true;
+
+            if (need_full_csc)
+                const_csc_mode = 0; // reset const_csc_mode if full CSC is needed
+        }
     }
 
     /*  When configured as 709_limit, full_csc of RGA2 is preferred. */
