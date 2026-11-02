@@ -207,6 +207,11 @@ add_soc_config("RK182X"
     "JPEGD"
     "JPEGE")
 
+add_soc_config("RK1860"
+    "VDPU384B,VDPU730,VEPU720"
+    "H264D,H265D,JPEGD"
+    "JPEGE")
+
 # Helper macro to set all codec defaults
 macro(set_all_codec_defaults value)
     foreach(codec ${MPP_CODEC_TYPES})

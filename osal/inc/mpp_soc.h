@@ -53,6 +53,7 @@ typedef enum RockchipSocType_e {
     ROCKCHIP_SOC_RK3572,
     ROCKCHIP_SOC_RK3539,
     ROCKCHIP_SOC_RK182X,
+    ROCKCHIP_SOC_RK1860,
     ROCKCHIP_SOC_BUTT,
 } RockchipSocType;
 

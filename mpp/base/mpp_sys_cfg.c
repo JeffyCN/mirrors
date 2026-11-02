@@ -207,7 +207,8 @@ MPP_RET mpp_sys_dec_buf_chk_proc(MppSysDecBufChkCfg *cfg)
         switch (type) {
         case MPP_VIDEO_CodingHEVC : {
             if (((soc_type == ROCKCHIP_SOC_RK3538) ||
-                 (soc_type == ROCKCHIP_SOC_RK3572)) &&
+                 (soc_type == ROCKCHIP_SOC_RK3572) ||
+                 (soc_type == ROCKCHIP_SOC_RK1860)) &&
                 MPP_FRAME_FMT_IS_AFBC(fmt)) {
                 ext_pix = 8;
             }
@@ -229,7 +230,8 @@ MPP_RET mpp_sys_dec_buf_chk_proc(MppSysDecBufChkCfg *cfg)
          */
         case MPP_VIDEO_CodingAVC : {
             if (((soc_type == ROCKCHIP_SOC_RK3538) ||
-                 (soc_type == ROCKCHIP_SOC_RK3572)) &&
+                 (soc_type == ROCKCHIP_SOC_RK3572) ||
+                 (soc_type == ROCKCHIP_SOC_RK1860)) &&
                 MPP_FRAME_FMT_IS_AFBC(fmt)) {
                 ext_pix = 8;
             }

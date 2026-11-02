@@ -16,6 +16,7 @@
 #define HWID_VDPU384A              (0x38436021)
 #define HWID_VDPU384B_RK3572       (0x384bbfb4)
 #define HWID_VDPU384B_RK3538       (0x384bbfb3)
+#define HWID_VDPU384C_RK1860       (0x384cd561)
 
 /* encoder */
 #define HWID_VEPU58X               (0x50603312)

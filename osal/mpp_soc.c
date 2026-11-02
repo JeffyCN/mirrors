@@ -70,6 +70,7 @@
 #define CAP_CODING_VDPU384A           (HAVE_AVC|HAVE_HEVC)
 #define CAP_CODING_VDPU384B           (HAVE_AVC|HAVE_HEVC|HAVE_VP9|HAVE_AVS2|HAVE_AV1)
 #define CAP_CODING_VDPU384B_NO_AVS2   (HAVE_AVC|HAVE_HEVC|HAVE_VP9|HAVE_AV1)
+#define CAP_CODING_VDPU384C           (HAVE_AVC|HAVE_HEVC)
 
 #define CAP_CODING_VEPU1              (HAVE_AVC|HAVE_MJPEG|HAVE_VP8)
 #define CAP_CODING_VEPU_LITE          (HAVE_AVC|HAVE_MJPEG)
@@ -448,6 +449,23 @@ static const MppDecHwCap vdpu384b = {
     .cap_hw_h265_rps    = 1,
     .cap_jpg_pp_out     = 0,
     .cap_10bit          = 1,
+    .cap_down_scale     = 1,
+    .cap_lmt_linebuf    = 0,
+    .cap_core_num       = 1,
+    .cap_hw_jpg_fix     = 0,
+};
+
+static const MppDecHwCap vdpu384c = {
+    .cap_coding         = CAP_CODING_VDPU384C,
+    .type               = VPU_CLIENT_RKVDEC,
+    .cap_fbc            = SOC_CAP_AFBC_V1 | SOC_CAP_AFBC_V2 | SOC_CAP_RKFBC,
+    .cap_data_layout    = SOC_CAP_RASTER | SOC_CAP_AFBC32X8 | SOC_CAP_RKFBC64X4 | SOC_CAP_TILE4X4,
+    .cap_4k             = 1,
+    .cap_8k             = 1,
+    .cap_colmv_compress = 1,
+    .cap_hw_h265_rps    = 1,
+    .cap_jpg_pp_out     = 0,
+    .cap_10bit          = 0,
     .cap_down_scale     = 1,
     .cap_lmt_linebuf    = 0,
     .cap_core_num       = 1,
@@ -1100,6 +1118,17 @@ static const MppSocInfo mpp_soc_infos[] = {
         ROCKCHIP_SOC_RK182X,
         HAVE_JPEG_DEC | HAVE_JPEG_ENC,
         {   &rkjpegd, NULL, NULL, NULL, NULL, NULL},
+        {   &rkjpege_vpu720, NULL, NULL, NULL},
+    },
+    {   /*
+         * rk1860 has codec:
+         * 1 - RK H.264/H.265 decoder
+         * 2 - RK jpeg decoder/encoder
+         */
+        "rk1860",
+        ROCKCHIP_SOC_RK1860,
+        HAVE_RKVDEC | HAVE_JPEG_DEC | HAVE_JPEG_ENC,
+        {   &vdpu384c, &rkjpegd, NULL, NULL, NULL, NULL},
         {   &rkjpege_vpu720, NULL, NULL, NULL},
     },
 };

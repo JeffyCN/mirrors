@@ -660,6 +660,7 @@ const MppHalApi hal_jpegd_vpu730 = {
         ROCKCHIP_SOC_RK3538,
         ROCKCHIP_SOC_RK3539,
         ROCKCHIP_SOC_RK3572,
+        ROCKCHIP_SOC_RK1860,
         ROCKCHIP_SOC_BUTT
     },
 };

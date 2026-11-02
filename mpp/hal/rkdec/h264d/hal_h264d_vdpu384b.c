@@ -620,6 +620,7 @@ const MppHalApi hal_h264d_vdpu384b = {
         ROCKCHIP_SOC_RK3572,
         ROCKCHIP_SOC_RK3538,
         ROCKCHIP_SOC_RK3539,
+        ROCKCHIP_SOC_RK1860,
         ROCKCHIP_SOC_BUTT
     },
 };
