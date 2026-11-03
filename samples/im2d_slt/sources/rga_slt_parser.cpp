@@ -157,6 +157,8 @@ int rga_slt_parse_argv(int argc, char *argv[]) {
                     g_chip_config = rv1103b_config;
                 } else if (strcmp(optarg, "rk3506") == 0) {
                     g_chip_config = rk3506_config;
+                } else if (strcmp(optarg, "rk1860") == 0) {
+                    g_chip_config = rk1860_config;
                 } else {
                     g_chip_config = common_rga2_config;
                     printf("set chip [common_RGA2]\n");

@@ -250,4 +250,31 @@ static const struct im2d_slt_config rk3506_config = {
     .heap_path = 0,
 };
 
+static struct rga_slt_special_case rk1860_special_case[] = {
+    { IM_AFBC16x16_MODE,    false,  false,  false  },
+    { IM_TILE8x8_MODE,      false,  false,  false  },
+    { IM_TILE4x4_MODE,      true,   false,  true  },
+    { IM_RKFBC64x4_MODE,    false,  false,  false  },
+    { IM_AFBC32x8_MODE,     true,   false,  false  },
+};
+
+static const struct im2d_slt_config rk1860_config = {
+    .default_width = 1280,
+    .default_height = 720,
+    .default_format = RK_FORMAT_RGBA_8888,
+
+    .perf_case_en = IM2D_SLT_TEST_PERF_EN,
+    .while_num = IM2D_SLT_WHILE_NUM,
+
+    .special_case_en = true,
+
+    .core_mask = IM_SCHEDULER_RGA2_CORE0 | IM_SCHEDULER_RGA2_CORE1,
+    .special_mask = IM_AFBC32x8_MODE | IM_TILE4x4_MODE,
+    .special_case = rk1860_special_case,
+    .func_flags = RGA_SLT_FUNC_DIS_ALPHA,
+
+    .heap_path = DEFAULT_DMA32_HEAP_PATH,
+    .crc_data = &rk1860_golden_data,
+};
+
 #endif /* #ifndef _IM2D_SLT_CONFIG_H_ */
