@@ -1,0 +1,24 @@
+SET(CMAKE_SYSTEM_NAME Linux)
+SET(CMAKE_C_COMPILER "${TOOLCHAIN}gcc")
+SET(CMAKE_CXX_COMPILER "${TOOLCHAIN}g++")
+SET(CMAKE_SYSTEM_PROCESSOR "riscv64")
+
+# Keep CMake's find_* commands inside the target sysroot instead of the host.
+execute_process(
+    COMMAND "${CMAKE_C_COMPILER}" -print-sysroot
+    OUTPUT_VARIABLE MPP_SYSROOT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+
+if(MPP_SYSROOT)
+    get_filename_component(MPP_SYSROOT "${MPP_SYSROOT}" REALPATH)
+    set(CMAKE_SYSROOT "${MPP_SYSROOT}")
+    set(CMAKE_FIND_ROOT_PATH "${MPP_SYSROOT}")
+    set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+    set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+    set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+    set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
+endif()
+
+add_definitions(-fPIC)
+add_definitions(-Dlinux)

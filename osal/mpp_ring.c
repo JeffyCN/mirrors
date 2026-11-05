@@ -54,6 +54,8 @@ static rk_u32 mpp_ring_debug = 0;
 #  define __NR_memfd_create  279          /* 64-bit ARM64 */
 #elif defined(__arm__) || defined(__aarch64__) && defined(__ILP32__)
 #  define __NR_memfd_create  356          /* 32-bit ARM / compat */
+#elif defined(__riscv)
+#  define __NR_memfd_create  279          /* RISC-V (asm-generic) */
 #else
 #error "please define __NR_memfd_create for your arch"
 #endif
