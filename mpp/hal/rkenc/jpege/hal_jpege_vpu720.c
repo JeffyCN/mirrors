@@ -532,7 +532,7 @@ MPP_RET hal_jpege_vpu720_gen_regs(void *hal, HalEncTask *task)
     reg_base->reg042_dbus_endn.ecs_len_edin = 0xf;
     reg_base->reg042_dbus_endn.sw_qtbl_edin = 0;
 
-    reg_base->reg011_wdg_jpeg = syntax->mcu_cnt * 1000;
+    reg_base->reg011_wdg_jpeg = syntax->mcu_cnt * 2000 + 10000;
 
     reg_base->reg026_axi_perf_ctrl0.perf_work_e = 1;
     reg_base->reg026_axi_perf_ctrl0.perf_clr_e = 1;
