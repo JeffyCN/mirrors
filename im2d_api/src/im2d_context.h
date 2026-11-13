@@ -31,7 +31,11 @@
 #include "rt-thread/rtt_adapter.h"
 #endif
 
-#ifdef __riscv
+#ifdef RT_THREAD
+/*
+ * RT-Thread may lack pthread support, and callers may use native threads
+ * even when it is enabled.
+ */
 #define RGA_THREAD_LOCAL
 #else
 #define RGA_THREAD_LOCAL __thread
@@ -51,7 +55,7 @@ typedef struct rga_thread_state {
     char error_message[IM_ERR_MSG_LEN];
 } rga_thread_state_t;
 
-/* Returns non-NULL thread-local or shared state according to RGA_THREAD_LOCAL. */
+/* Returns non-NULL state, shared on RT-Thread and thread-local elsewhere. */
 rga_thread_state_t *rga_get_thread_state(void);
 
 typedef enum {
