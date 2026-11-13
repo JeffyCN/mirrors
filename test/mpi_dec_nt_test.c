@@ -64,9 +64,7 @@ static MPP_RET dec_loop(MpiDecLoopData *data)
     // when packet size is valid read the input binary file
     ret = reader_read(cmd->reader, &slot);
 
-    mpp_assert(ret == MPP_OK);
-    mpp_assert(slot);
-    if (NULL == slot) {
+    if (ret != MPP_OK || NULL == slot) {
         mpp_loge_f("get slot failed, check input file exist\n");
         return MPP_NOK;
     }

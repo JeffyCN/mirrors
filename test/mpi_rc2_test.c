@@ -79,6 +79,7 @@ typedef struct {
     RK_U32          pkt_eos;
     RK_S32          frm_eos;
     RK_U32          enc_pkt_eos;
+    RK_U32          read_error;
     MppEncCfg       cfg;
 
     RK_S32          frm_idx;
@@ -890,6 +891,9 @@ static MPP_RET mpi_rc_enc(MpiRc2TestCtx *ctx)
             mpp_frame_deinit(&frm);
             frm = NULL;
         } else {
+            if (ctx->read_error)
+                break;
+
             msleep(3);
             continue;
         }
@@ -965,6 +969,12 @@ static void *rc2_pre_dec_thread(void *param)
         RK_U32 pkt_eos  = 0;
         dec_pkt_done = 0;
         ret = reader_index_read(reader, ctx->pre_pkt_idx++, &slot);
+        if (ret != MPP_OK || NULL == slot) {
+            mpp_loge_f("get slot %d failed\n", ctx->pre_pkt_idx - 1);
+            ctx->loop_end = 1;
+            ctx->read_error = 1;
+            break;
+        }
         pkt_eos = slot->eos;
         if (pkt_eos) {
             if (ctx->enc_cmd->frame_num < 0) {
@@ -1026,12 +1036,17 @@ static MPP_RET mpi_rc_codec(MpiRc2TestCtx *ctx)
 
     pthread_create(&ctx->dec_thr, NULL, rc2_pre_dec_thread, ctx);
 
-    while (1) {
+    while (!ctx->read_error) {
         mpi_rc_enc(ctx);
         if (ctx->enc_pkt_eos) {
             mpp_log("stream finish\n");
             break;
         }
+    }
+
+    if (ctx->read_error) {
+        mpp_loge("reader error, encoded stream truncated\n");
+        ret = MPP_NOK;
     }
 
     t_e = mpp_time();

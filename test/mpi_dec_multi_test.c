@@ -77,8 +77,11 @@ static int multi_dec_simple(MpiDecMultiCtx *data)
     RK_U32 quiet = data->quiet;
     MPP_RET ret = reader_index_read(reader, data->packet_count++, &slot);
 
-    mpp_assert(ret == MPP_OK);
-    mpp_assert(slot);
+    if (ret != MPP_OK || NULL == slot) {
+        mpp_loge_f("get slot %d failed\n", data->packet_count - 1);
+        data->loop_end = 1;
+        return MPP_NOK;
+    }
 
     pkt_eos = slot->eos;
 
