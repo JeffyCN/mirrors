@@ -38,6 +38,16 @@
 
 rga_session_t g_rga_session;
 
+static RGA_THREAD_LOCAL rga_thread_state_t g_rga_thread_state = {
+    {0, IM_SCHEDULER_DEFAULT, 0},
+    "The current error message is empty!",
+    "The current error message is empty!",
+};
+
+rga_thread_state_t *rga_get_thread_state(void) {
+    return &g_rga_thread_state;
+}
+
 static void set_driver_feature(rga_session_t *session) {
     if (rga_version_compare(session->driver_verison, (struct rga_version_t){ 1, 3, 0, {0} }) >= 0)
         session->driver_feature |= RGA_DRIVER_FEATURE_USER_CLOSE_FENCE;

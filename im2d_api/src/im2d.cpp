@@ -72,9 +72,6 @@ using namespace std;
 #undef imgaussianBlur
 #endif /* #ifdef __cplusplus */
 
-extern RGA_THREAD_LOCAL im_context_t g_im2d_context;
-extern RGA_THREAD_LOCAL char g_rga_err_str[IM_ERR_MSG_LEN];
-
 IM_API const char* imStrError_t(IM_STATUS status) {
     const char *error_type[] = {
         "Fatal error",
@@ -85,8 +82,8 @@ IM_API const char* imStrError_t(IM_STATUS status) {
         "Version verification failed",
         "No session",
     };
-    static RGA_THREAD_LOCAL char error_str[IM_ERR_MSG_LEN] = "The current error message is empty!";
     const char *ptr = NULL;
+    rga_thread_state_t *state = rga_get_thread_state();
 
     switch(status) {
         case IM_STATUS_NOERROR :
@@ -127,10 +124,10 @@ IM_API const char* imStrError_t(IM_STATUS status) {
             return "unknown status";
     }
 
-    snprintf(error_str, IM_ERR_MSG_LEN, "%s: %s", ptr, g_rga_err_str);
+    snprintf(state->error_message, IM_ERR_MSG_LEN, "%s: %s", ptr, state->last_error);
     rga_error_msg_set("No error message, it has been cleared.");
 
-    return error_str;
+    return state->error_message;
 }
 
 IM_API rga_buffer_handle_t importbuffer_fd(int fd, im_handle_param_t *param) {
@@ -876,11 +873,12 @@ IM_API IM_STATUS imsync(int fence_fd) {
 }
 
 IM_API IM_STATUS imconfig(IM_CONFIG_NAME name, uint64_t value) {
+    im_context_t *context = &rga_get_thread_state()->config;
 
     switch (name) {
         case IM_CONFIG_SCHEDULER_CORE :
             if (value & IM_SCHEDULER_MASK) {
-                g_im2d_context.core = (IM_SCHEDULER_CORE)value;
+                context->core = (IM_SCHEDULER_CORE)value;
             } else {
                 IM_LOGE("IM2D: It's not legal rga_core[0x%lx], it needs to be a 'IM_SCHEDULER_CORE'.", (unsigned long)value);
                 return IM_STATUS_ILLEGAL_PARAM;
@@ -888,7 +886,7 @@ IM_API IM_STATUS imconfig(IM_CONFIG_NAME name, uint64_t value) {
             break;
         case IM_CONFIG_PRIORITY :
             if (value <= 6) {
-                g_im2d_context.priority = (int)value;
+                context->priority = (int)value;
             } else {
                 IM_LOGE("IM2D: It's not legal priority[0x%lx], it needs to be a 'int', and it should be in the range of 0~6.", (unsigned long)value);
                 return IM_STATUS_ILLEGAL_PARAM;
@@ -896,7 +894,7 @@ IM_API IM_STATUS imconfig(IM_CONFIG_NAME name, uint64_t value) {
             break;
         case IM_CONFIG_CHECK :
             if (value == false || value == true) {
-                g_im2d_context.check_mode = (bool)value;
+                context->check_mode = (bool)value;
             } else {
                 IM_LOGE("IM2D: It's not legal check config[0x%lx], it needs to be a 'bool'.", (unsigned long)value);
                 return IM_STATUS_ILLEGAL_PARAM;

@@ -398,8 +398,6 @@ const struct rga_cfa_c2p_info g_pattern_table[] = {
     },
 };
 
-RGA_THREAD_LOCAL im_context_t g_im2d_context;
-
 static IM_STATUS rga_support_info_merge_table(rga_info_table_entry *dst_table, rga_info_table_entry *merge_table) {
     if (dst_table == NULL || merge_table == NULL) {
         IM_LOGE("%s[%d] dst or merge table is NULL!\n", __FUNCTION__, __LINE__);
@@ -3003,8 +3001,8 @@ IM_STATUS rga_task_submit(im_job_handle_t job_handle, rga_buffer_t src, rga_buff
     }
 
     dstinfo.in_fence_fd = acquire_fence_fd;
-    dstinfo.core = opt.core ? opt.core : g_im2d_context.core;
-    dstinfo.priority = opt.priority ? opt.priority : g_im2d_context.priority;
+    dstinfo.core = opt.core ? opt.core : rga_get_thread_state()->config.core;
+    dstinfo.priority = opt.priority ? opt.priority : rga_get_thread_state()->config.priority;
 
     dstinfo.job_handle = job_handle;
 

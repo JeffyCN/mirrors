@@ -24,6 +24,7 @@
 #include "rga_ioctl.h"
 #include "drmrga.h"
 #include "im2d.h"
+#include "im2d_context.h"
 #include "im2d_hardware.h"
 
 #define ALIGN(val, align) (((val) + ((align) - 1)) & ~((align) - 1))
@@ -70,12 +71,6 @@ typedef struct rga_version_check_ops {
     IM_STATUS (*above_minimun_range)(struct rga_version_t current, struct rga_version_t minimum, const rga_version_bind_table_entry_t *least_version_table);
     IM_STATUS (*below_minimun_range)(struct rga_version_t current, struct rga_version_t minimum, const rga_version_bind_table_entry_t *least_version_table);
 } rga_version_check_ops_t;
-
-typedef struct im_context {
-    int priority;
-    IM_SCHEDULER_CORE core;
-    int check_mode;
-} im_context_t;
 
 int rga_version_compare(struct rga_version_t version1, struct rga_version_t version2);
 int rga_version_table_get_current_index(struct rga_version_t version, const rga_version_bind_table_entry_t *table, int table_size);

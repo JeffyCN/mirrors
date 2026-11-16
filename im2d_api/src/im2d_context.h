@@ -23,7 +23,9 @@
 #include <pthread.h>
 
 #include "rga_ioctl.h"
+#include "im2d_type.h"
 #include "im2d_hardware.h"
+#include "im2d_log.h"
 
 #ifdef RT_THREAD
 #include "rt-thread/rtt_adapter.h"
@@ -36,6 +38,21 @@
 #endif
 
 #define RGA_DEVICE_NODE_PATH "/dev/rga"
+
+typedef struct im_context {
+    int priority;
+    IM_SCHEDULER_CORE core;
+    int check_mode;
+} im_context_t;
+
+typedef struct rga_thread_state {
+    im_context_t config;
+    char last_error[IM_ERR_MSG_LEN];
+    char error_message[IM_ERR_MSG_LEN];
+} rga_thread_state_t;
+
+/* Returns non-NULL thread-local or shared state according to RGA_THREAD_LOCAL. */
+rga_thread_state_t *rga_get_thread_state(void);
 
 typedef enum {
     RGA_DRIVER_IOC_UNKONW = 0,
