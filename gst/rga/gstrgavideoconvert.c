@@ -895,7 +895,7 @@ gst_rga_video_convert_prepare_output_buffer (GstBaseTransform * trans,
    * calling transform, so hand it the input buffer instead of an
    * unwritten pool buffer. */
   if (gst_base_transform_is_passthrough (trans)) {
-    *outbuf = gst_buffer_ref (input);
+    *outbuf = input;
     return GST_FLOW_OK;
   }
 
