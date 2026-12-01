@@ -17,8 +17,45 @@ GST_DEBUG_CATEGORY (gst_dma_heap_allocator_debug);
 
 #define DEFAULT_HEAP_NAME "cma"
 
-G_DEFINE_TYPE (GstDmaHeapAllocator, gst_dma_heap_allocator,
-    GST_TYPE_DMABUF_ALLOCATOR);
+static void gst_dma_heap_allocator_class_init (GstDmaHeapAllocatorClass *
+    klass);
+static void gst_dma_heap_allocator_init (GstDmaHeapAllocator * self);
+static gpointer gst_dma_heap_allocator_parent_class = NULL;
+
+static void
+gst_dma_heap_allocator_class_intern_init (gpointer klass)
+{
+  gst_dma_heap_allocator_parent_class = g_type_class_peek_parent (klass);
+  gst_dma_heap_allocator_class_init (klass);
+}
+
+/* The rga and dmaheap plugins each build this file in, and GStreamer loads
+ * plugins with local symbols: G_DEFINE_TYPE in both made the second one
+ * loaded in a process fail to register the type and crash.  Whichever copy
+ * comes first registers it; the other uses it. */
+GType
+gst_dma_heap_allocator_get_type (void)
+{
+  static gsize type = 0;
+
+  if (g_once_init_enter (&type)) {
+    GType t = g_type_from_name ("GstDmaHeapAllocator");
+
+    if (!t)
+      t = g_type_register_static_simple (GST_TYPE_DMABUF_ALLOCATOR,
+          g_intern_static_string ("GstDmaHeapAllocator"),
+          sizeof (GstDmaHeapAllocatorClass),
+          (GClassInitFunc) gst_dma_heap_allocator_class_intern_init,
+          sizeof (GstDmaHeapAllocator),
+          (GInstanceInitFunc) gst_dma_heap_allocator_init, 0);
+    /* Lost a race with the other copy. */
+    if (!t)
+      t = g_type_from_name ("GstDmaHeapAllocator");
+    g_once_init_leave (&type, t);
+  }
+
+  return type;
+}
 
 static void
 gst_dma_heap_allocator_finalize (GObject * object)
