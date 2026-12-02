@@ -1043,7 +1043,8 @@ convert:
 
 #ifdef HAVE_RGA
   if (gst_mpp_use_rga () &&
-      gst_mpp_rga_convert (inbuf, &src_info, out_mem, &dst_info,
+      gst_mpp_rga_convert (inbuf, &src_info, gst_buffer_peek_memory (outbuf,
+              0), &dst_info,
           self->rotation)) {
     GST_DEBUG_OBJECT (self, "using RGA converted buffer");
     goto out;
