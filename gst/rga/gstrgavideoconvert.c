@@ -29,14 +29,18 @@
  * DMA-BUF variants (the per-format video/x-raw(memory:DMABuf) caps
  * and the standard dma-drm caps), so dmabuf producers such as
  * dmaheapalloc or mppvideodec can convert straight through RGA.  The
- * src pad produces system memory video/x-raw; the RGA driver is given
- * the dma fd when the input is a dmabuf and a mapped virtual address
- * otherwise.
+ * src pad produces system memory video/x-raw, or DMA-BUF buffers when
+ * the peer asks for that; the RGA driver is given the dma fd when the
+ * input is a dmabuf and a mapped virtual address otherwise.
  *
  * A conversion is an RGA job, so the formats the cores read are the
  * ones accepted on the sink pad and those they write are the ones
- * produced on the src pad.  A same-format link in system memory
- * passes through instead and asks no core for the format.
+ * produced on the src pad.  A same-format link in system memory passes
+ * through instead and asks no core for the format.
+ *
+ * A dmabuf frame that already is what the src pad negotiated, with no
+ * orientation active, is handed on as it is instead of being copied
+ * through the RGA.
  *
  * Only the linear dmabuf layout can be described to the driver; the
  * dma-drm caps with a non-linear modifier are rejected.
@@ -46,13 +50,13 @@
  * RGA3 raster path and librga require for the 10-bit format family.
  * Since this element allocates tight-stride system memory output
  * buffers, that alignment follows from the output caps width alone
- * (a multiple of 256 pixels); output conversions whose fixed width
- * misses it are refused at caps time rather than failing every
- * frame, except same-format links, which run in passthrough without
- * submitting an RGA job.  Input geometry is judged at runtime, from
- * the strides the buffers carry in their video meta: producers may
- * push dmabuf buffers with padded strides under plain system-memory
- * caps.
+ * (a multiple of 256 pixels); an output conversion whose fixed width
+ * misses it is refused at caps time rather than failing every frame.
+ * A dmabuf output gets its stride padded instead, and a frame that is
+ * passed through or handed on submits no job.  Input geometry is
+ * judged at runtime, from the strides the buffers carry in their
+ * video meta: producers may push dmabuf buffers with padded strides
+ * under plain system-memory caps.
  *
  * ## Example launch line
  * |[
@@ -172,9 +176,9 @@ gst_rga_video_convert_set_property (GObject * object, guint prop_id,
       self->direction =
           gst_rga_video_convert_direction_usage (self->direction_value);
       /* A transform must not passthrough identical caps while an
-       * orientation is active. */
+       * orientation is active or a dmabuf output is negotiated. */
       gst_base_transform_set_passthrough (GST_BASE_TRANSFORM (self),
-          self->direction == 0 &&
+          self->direction == 0 && !self->out_dmabuf &&
           gst_video_info_is_equal (&self->in_info, &self->out_info));
       break;
     case PROP_OUTPUT_MEMORY:
@@ -453,9 +457,10 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
   if (direction == GST_PAD_SINK) {
     /* Caps on the sink pad: an input structure converts to the formats
      * the cores write and, in system memory, passes through in its own
-     * format when that is fixed.  The answer keeps every structure the
-     * peer may fixate, as videoconvert does: restricting the answer to
-     * the input formats would empty the peer-filter chain of downstream
+     * format when that is fixed; a dmabuf frame is also handed on in
+     * its own format.  The answer keeps every structure the peer may
+     * fixate, as videoconvert does: restricting the answer to the input
+     * formats would empty the peer-filter chain of downstream
      * capsfilters during allowed-caps queries. */
     res = gst_caps_new_empty ();
 
@@ -478,6 +483,8 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
       gboolean all_out;
       gboolean keep_passthrough_only;
       gboolean keep_sysmem_passthrough;
+      gboolean keep_forward_only;
+      guint dmabuf_keep;
       GstStructure *s;
 
       /* A system-memory output fixed to no single table format must not
@@ -489,18 +496,36 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
           keep == GST_RGA_FORMATS_UNKNOWN;
 
       /* A fixed sink format that the cores cannot read is converted by
-       * no job.  From system memory it still passes through in the same
-       * format without rotation; otherwise it has no path. */
+       * no job.  Without a rotation, a system-memory frame still passes
+       * through in the same format and a dmabuf one is handed on as it
+       * is, which needs a dmabuf output of the same frame; with one,
+       * the format has no path. */
       keep_passthrough_only = self->direction == 0 && !sink_dmabuf &&
+          keep != GST_RGA_FORMATS_UNKNOWN && !keep_readable;
+      keep_forward_only = self->direction == 0 && sink_dmabuf &&
           keep != GST_RGA_FORMATS_UNKNOWN && !keep_readable;
 
       if (keep != GST_RGA_FORMATS_UNKNOWN && !keep_readable &&
-          !keep_passthrough_only)
+          !keep_passthrough_only) {
+        if (keep_forward_only) {
+          s = gst_structure_copy (structure);
+          gst_structure_remove_field (s, "drm-format");
+          gst_structure_set (s, "format", G_TYPE_STRING,
+              gst_video_format_to_string (gst_rga_format_at (keep)->gst_format),
+              NULL);
+          gst_caps_append_structure_full (res, s,
+              gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+        }
         continue;
+      }
 
-      /* A fixed system-memory sink format the cores can read but not
-       * write converts to other formats, and passes through only in its
-       * own. */
+      /* A fixed dmabuf sink format the cores read but cannot write is
+       * handed on as it is as well, next to the formats it converts
+       * to.  A fixed system-memory sink format of that kind converts to
+       * other formats, and passes through only in its own. */
+      dmabuf_keep = sink_dmabuf && self->direction == 0 &&
+          keep != GST_RGA_FORMATS_UNKNOWN && keep_readable && !keep_writable ?
+          keep : GST_RGA_FORMATS_UNKNOWN;
       keep_sysmem_passthrough = self->direction == 0 && !sink_dmabuf &&
           keep != GST_RGA_FORMATS_UNKNOWN && keep_readable && !keep_writable;
 
@@ -509,7 +534,9 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
        * set_caps.  The dmabuf form leads: this is a hardware
        * converter and the dma-drm consumers prefer it; a sysmem-only
        * peer still intersects down to the system-memory form, whose
-       * own format comes first so same-format links passthrough. */
+       * own format comes first so same-format links passthrough.  The
+       * formats a frame is handed on in keep the input geometry, since
+       * both pads must describe the same frame. */
       if (!keep_passthrough_only) {
         s = gst_structure_copy (structure);
         gst_structure_remove_field (s, "drm-format");
@@ -521,6 +548,16 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
             FALSE);
         gst_caps_append_structure_full (res, s,
             gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+
+        if (dmabuf_keep != GST_RGA_FORMATS_UNKNOWN) {
+          s = gst_structure_copy (structure);
+          gst_structure_remove_field (s, "drm-format");
+          gst_structure_set (s, "format", G_TYPE_STRING,
+              gst_video_format_to_string (
+                  gst_rga_format_at (dmabuf_keep)->gst_format), NULL);
+          gst_caps_append_structure_full (res, s,
+              gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+        }
       }
 
       s = gst_structure_copy (structure);
@@ -549,14 +586,16 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
             gst_video_format_to_string (gst_rga_format_at (keep)->gst_format),
             NULL);
         gst_caps_append_structure_full (res, s,
-            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY, NULL));
+            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY,
+                NULL));
       }
     }
   } else {
     /* Caps on the src pad: the sink pad accepts every input form of
      * the formats the cores read, since any of them converts to any
      * other.  A system-memory output that is not fixed to one format
-     * also keeps the formats that can only pass through. */
+     * also keeps the formats that can only pass through, and a dmabuf
+     * output format no job produces keeps the frame handed on in it. */
     res = gst_caps_new_empty ();
 
     for (i = 0; i < n; i++) {
@@ -569,6 +608,9 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
        * from the same format. */
       guint keep_in = dmabuf || self->direction != 0 ?
           GST_RGA_FORMATS_UNKNOWN : own;
+      gboolean own_readable =
+          own == GST_RGA_FORMATS_UNKNOWN ||
+          gst_rga_caps_supported_at (own, FALSE);
       gboolean own_writable =
           own == GST_RGA_FORMATS_UNKNOWN ||
           gst_rga_caps_supported_at (own, TRUE);
@@ -577,20 +619,33 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
       /* A system-memory output passes through from the same format
        * without a job, whatever the cores do with it.  The formats
        * are only gated for an output fixed to one of them, and for
-       * every dmabuf output, which never passes through: until caps
-       * are fixed any format may still end up the same on both pads,
-       * and set_caps decides then. */
+       * every dmabuf output a job has to produce: until caps are fixed
+       * any format may still end up the same on both pads, and
+       * set_caps decides then. */
       gboolean all = self->direction == 0 && !dmabuf &&
           own == GST_RGA_FORMATS_UNKNOWN;
       /* A fixed output format the cores cannot write is produced by no
        * job.  A system-memory one still passes through from the same
-       * format without rotation; a dmabuf one has no path. */
+       * format without rotation.  A dmabuf one is reached only by
+       * handing the same dmabuf frame on, which asks for no core, so
+       * neither the write nor the read side of the format is needed. */
       gboolean own_passthrough_only = self->direction == 0 && !dmabuf &&
           own != GST_RGA_FORMATS_UNKNOWN && !own_writable;
+      gboolean own_forward_only = dmabuf && self->direction == 0 &&
+          own != GST_RGA_FORMATS_UNKNOWN && (!own_writable || !own_readable);
 
-      if (own != GST_RGA_FORMATS_UNKNOWN && !own_writable &&
-          !own_passthrough_only)
+      if (!own_writable && !own_passthrough_only) {
+        if (own_forward_only) {
+          s = gst_structure_copy (structure);
+          gst_structure_remove_field (s, "drm-format");
+          gst_structure_set (s, "format", G_TYPE_STRING,
+              gst_video_format_to_string (gst_rga_format_at (own)->gst_format),
+              NULL);
+          gst_caps_append_structure_full (res, s,
+              gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+        }
         continue;
+      }
 
       /* Every input form is accepted: an input-side width gate would
        * be unsound, because producers may push dmabuf buffers with
@@ -626,6 +681,16 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
             FALSE);
         gst_caps_append_structure_full (res, s,
             gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+
+        if (own_forward_only) {
+          s = gst_structure_copy (structure);
+          gst_structure_remove_field (s, "drm-format");
+          gst_structure_set (s, "format", G_TYPE_STRING,
+              gst_video_format_to_string (gst_rga_format_at (own)->gst_format),
+              NULL);
+          gst_caps_append_structure_full (res, s,
+              gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+        }
       }
     }
 
@@ -666,13 +731,23 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
   return res;
 }
 
+/* Whether both infos describe the same frame: format and size.  Frame
+ * rate and colour tags do not change the pixels. */
+static gboolean
+gst_rga_same_frame (const GstVideoInfo * a, const GstVideoInfo * b)
+{
+  return GST_VIDEO_INFO_FORMAT (a) == GST_VIDEO_INFO_FORMAT (b) &&
+      GST_VIDEO_INFO_WIDTH (a) == GST_VIDEO_INFO_WIDTH (b) &&
+      GST_VIDEO_INFO_HEIGHT (a) == GST_VIDEO_INFO_HEIGHT (b);
+}
+
 static gboolean
 gst_rga_video_convert_set_caps (GstBaseTransform * trans, GstCaps * incaps,
     GstCaps * outcaps)
 {
   GstRgaVideoConvert *self = GST_RGA_VIDEO_CONVERT (trans);
   GstVideoInfoDmaDrm drm_info;
-  gboolean passthrough;
+  gboolean passthrough, job, dmabuf_in;
   guint index;
 
   if (gst_video_is_dma_drm_caps (incaps)) {
@@ -704,43 +779,66 @@ gst_rga_video_convert_set_caps (GstBaseTransform * trans, GstCaps * incaps,
       gst_caps_is_equal (incaps, outcaps);
   gst_base_transform_set_passthrough (trans, passthrough);
 
+  /* Both pads describe the same frame: a dmabuf one then needs no job
+   * and is handed on as it is, see prepare_output_buffer. */
+  self->forward = self->out_dmabuf &&
+      gst_rga_same_frame (&self->in_info, &self->out_info);
+
   /* Every conversion is a job, so the cores must read the input and
    * write the output.  Passthrough submits none, which keeps a
-   * same-format link negotiable for a format the cores lack. */
+   * same-format system-memory link negotiable for a format the cores
+   * lack.  A dmabuf frame handed on submits none either, so a link
+   * that relies on it asks no core for the format.  transform_caps
+   * offers such a link for the same frame only; a frame of it that
+   * cannot be handed on has no job to fall back to. */
+  dmabuf_in = gst_caps_features_contains (gst_caps_get_features (incaps, 0),
+      GST_CAPS_FEATURE_MEMORY_DMABUF);
+  job = !passthrough && !(self->forward && self->direction == 0 && dmabuf_in);
+
   index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&self->in_info));
   if (index == GST_RGA_FORMATS_UNKNOWN ||
-      (!passthrough && !gst_rga_caps_supported_at (index, FALSE)))
+      (job && !gst_rga_caps_supported_at (index, FALSE)))
     return FALSE;
 
   index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&self->out_info));
   if (index == GST_RGA_FORMATS_UNKNOWN ||
-      (!passthrough && !gst_rga_caps_supported_at (index, TRUE)))
+      (job && !gst_rga_caps_supported_at (index, TRUE)))
     return FALSE;
 
+  /* A link that relies on handing frames on (a format the cores
+   * cannot convert) has no job to fall back on: a frame of it that
+   * cannot be handed on is refused as the caps problem it is, see
+   * prepare_output_buffer.  Where the cores take both sides the job
+   * stays as the fallback.  Both pads describe the same frame on
+   * such a link, so the one validated entry answers for both. */
+  self->forward_only = !passthrough && !job &&
+      (!gst_rga_caps_supported_at (index, FALSE) ||
+      !gst_rga_caps_supported_at (index, TRUE));
+
   /* librga refuses a job whose YUV frames have an odd width or height
-   * whatever memory they live in, and the tight-pitch system-memory
-   * output adds a pitch-alignment rule of its own.  Both are decided
-   * by the caps: refuse such a conversion here instead of failing
-   * every frame at runtime.  Passthrough submits no job.  The input
-   * strides are not gated here: producers may push dmabuf buffers
-   * with padded video-meta strides under plain system-memory caps
-   * (mppvideodec does), so those are judged at runtime, from the
-   * strides the buffers carry. */
-  if (!gst_caps_is_equal (incaps, outcaps)) {
+   * whatever memory they live in: stride padding cannot repair the
+   * parity of the width, the height or the chroma-row start.  The
+   * pitch alignment, on the other hand, is what the dmabuf output
+   * padding fixes, so it is only demanded of the tight system-memory
+   * output.  Both are decided by the caps: refuse such a job here
+   * instead of failing every frame at runtime.  The input strides are
+   * not gated here: producers may push dmabuf buffers with padded
+   * video-meta strides under plain system-memory caps (mppvideodec
+   * does), so those are judged at runtime, from the strides the
+   * buffers carry. */
+  if (job) {
     const struct gst_rga_format_entry *in_e =
         gst_rga_format_at (gst_rga_format_index
             (GST_VIDEO_INFO_FORMAT (&self->in_info)));
-    const struct gst_rga_format_entry *out_e =
-        gst_rga_format_at (gst_rga_format_index
-            (GST_VIDEO_INFO_FORMAT (&self->out_info)));
+    const struct gst_rga_format_entry *out_e = gst_rga_format_at (index);
 
     if ((in_e->is_yuv && (GST_VIDEO_INFO_WIDTH (&self->in_info) % 2 != 0 ||
             GST_VIDEO_INFO_HEIGHT (&self->in_info) % 2 != 0)) ||
         (out_e->is_yuv && (GST_VIDEO_INFO_WIDTH (&self->out_info) % 2 != 0 ||
             GST_VIDEO_INFO_HEIGHT (&self->out_info) % 2 != 0)) ||
-        gst_rga_pitch_unsupported_at (gst_rga_format_index
-            (GST_VIDEO_INFO_FORMAT (&self->out_info)),
-            GST_VIDEO_INFO_WIDTH (&self->out_info)))
+        (!self->out_dmabuf &&
+            gst_rga_pitch_unsupported_at (index,
+                GST_VIDEO_INFO_WIDTH (&self->out_info))))
       return FALSE;
   }
 
@@ -781,6 +879,10 @@ gst_rga_video_convert_transform (GstBaseTransform * trans, GstBuffer * in,
   gint fd = -1;
   void *vir_addr = NULL;
   gboolean mapped = FALSE;
+
+  /* A forwarded frame is the output itself: nothing to run. */
+  if (in == out)
+    return GST_FLOW_OK;
 
   in_index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&in_info));
   out_index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&out_info));
@@ -901,6 +1003,62 @@ gst_rga_video_convert_transform (GstBaseTransform * trans, GstBuffer * in,
   return GST_FLOW_OK;
 }
 
+/* Whether @buffer may stand in for the output as it is: one dma-buf
+ * holding the frame the src pad negotiated.  Without a video meta the
+ * buffer follows the caps layout. */
+static gboolean
+gst_rga_video_convert_forwardable (GstRgaVideoConvert * self,
+    GstBuffer * buffer)
+{
+  const GstVideoInfo *info = &self->out_info;
+  GstVideoMeta *meta;
+  GstMemory *mem;
+  gsize offset, usable;
+  guint i, n;
+
+  if (gst_buffer_n_memory (buffer) != 1)
+    return FALSE;
+
+  mem = gst_buffer_peek_memory (buffer, 0);
+  if (!gst_is_dmabuf_memory (mem))
+    return FALSE;
+
+  /* The plane offsets count from the start of the memory.  The size
+   * that matters is the usable one: gst_memory_get_sizes() returns it
+   * and reports the allocation capacity separately. */
+  usable = gst_memory_get_sizes (mem, &offset, NULL);
+  if (offset != 0)
+    return FALSE;
+
+  /* The job applies the crop; forwarding would hand on the frame
+   * around it. */
+  if (gst_buffer_get_video_crop_meta (buffer))
+    return FALSE;
+
+  meta = gst_buffer_get_video_meta (buffer);
+  if (meta && (meta->width != (guint) GST_VIDEO_INFO_WIDTH (info) ||
+          meta->height != (guint) GST_VIDEO_INFO_HEIGHT (info) ||
+          meta->format != GST_VIDEO_INFO_FORMAT (info) ||
+          meta->n_planes != GST_VIDEO_INFO_N_PLANES (info)))
+    return FALSE;
+
+  /* Every plane must lie inside the memory. */
+  n = GST_VIDEO_INFO_N_PLANES (info);
+  for (i = 0; i < n; i++) {
+    gint stride =
+        meta ? meta->stride[i] : GST_VIDEO_INFO_PLANE_STRIDE (info, i);
+    gsize from = meta ? meta->offset[i] : GST_VIDEO_INFO_PLANE_OFFSET (info, i);
+    gint rows = GST_VIDEO_FORMAT_INFO_SCALE_HEIGHT (info->finfo, i,
+        GST_VIDEO_INFO_HEIGHT (info));
+
+    if (stride <= 0 || rows <= 0 || from > usable ||
+        (guint64) stride * (guint64) rows > usable - from)
+      return FALSE;
+  }
+
+  return TRUE;
+}
+
 /* Serve the output from our own system memory pool: basetransform
  * would otherwise allocate from the first pool the downstream query
  * returned (usually the sink's own pool). */
@@ -918,6 +1076,25 @@ gst_rga_video_convert_prepare_output_buffer (GstBaseTransform * trans,
   if (gst_base_transform_is_passthrough (trans)) {
     *outbuf = input;
     return GST_FLOW_OK;
+  }
+
+  /* The input already is the negotiated frame: hand it on instead of
+   * allocating one and running a job over it.  The orientation is
+   * read here because the property may change while streaming. */
+  if (self->forward && self->direction == 0 &&
+      gst_rga_video_convert_forwardable (self, input)) {
+    GST_DEBUG_OBJECT (trans, "forwarding the dmabuf input");
+    *outbuf = input;
+    return GST_FLOW_OK;
+  }
+
+  /* This link has no job the cores could run: a frame that cannot be
+   * handed on is refused as the caps problem it is. */
+  if (self->forward_only) {
+    GST_DEBUG_OBJECT (trans, "frame cannot be handed on and the cores "
+        "take neither side of %s",
+        gst_video_format_to_string (GST_VIDEO_INFO_FORMAT (&self->out_info)));
+    return GST_FLOW_NOT_NEGOTIATED;
   }
 
   if (self->out_dmabuf) {

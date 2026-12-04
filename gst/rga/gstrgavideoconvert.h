@@ -49,6 +49,8 @@ struct _GstRgaVideoConvert
   gint direction;
   gboolean out_dmabuf;          /* negotiated output feature */
   gint out_memory;              /* OUTPUT_MEMORY_* selector */
+  gboolean forward;             /* same frame: dmabuf path can hand it on */
+  gboolean forward_only;        /* the link relies on handing frames on */
   GstAllocator *heap_alloc;     /* dma heap for the dmabuf output */
   GstBufferPool *pool;
   GstCaps *pool_caps;
