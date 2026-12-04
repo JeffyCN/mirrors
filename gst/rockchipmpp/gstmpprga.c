@@ -78,6 +78,15 @@ gst_mpp_rga_get_rotation (gint rotation)
   }
 }
 
+/* No job is submitted for a side the cores do not take: the shared
+ * capability probe answers that without the submit-time refusal. */
+static gboolean
+gst_mpp_rga_caps_supported (GstVideoFormat src, GstVideoFormat dst)
+{
+  return gst_rga_caps_supported_at (gst_rga_format_index (src), FALSE) &&
+      gst_rga_caps_supported_at (gst_rga_format_index (dst), TRUE);
+}
+
 /* Frame description adapters over the shared rga core (gstrgautil),
  * extracted from the rgavideoconvert element so both users apply the
  * same mapping, stride and alignment rules. */
@@ -136,6 +145,10 @@ gst_mpp_rga_convert (GstBuffer * inbuf, GstVideoInfo * src_vinfo,
   gint fd = -1;
   void *vir_addr = NULL;
 
+  if (!gst_mpp_rga_caps_supported (GST_VIDEO_INFO_FORMAT (src_vinfo),
+          GST_VIDEO_INFO_FORMAT (dst_vinfo)))
+    return FALSE;
+
   /* Prefer using dma fd */
   if (gst_buffer_n_memory (inbuf) == 1) {
     GstMemory *mem = gst_buffer_peek_memory (inbuf, 0);
@@ -169,7 +182,13 @@ gboolean
 gst_mpp_rga_convert_from_mpp_frame (MppFrame mframe,
     GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation)
 {
+  struct gst_mpp_format *format =
+      GST_MPP_GET_FORMAT (mpp, mpp_frame_get_fmt (mframe) & MPP_FRAME_FMT_MASK);
   rga_buffer_t src, dst;
+
+  if (!format || !gst_mpp_rga_caps_supported (format->gst_format,
+          GST_VIDEO_INFO_FORMAT (dst_vinfo)))
+    return FALSE;
 
   src = gst_mpp_rga_buffer_from_mpp_frame (mframe);
   dst = gst_mpp_rga_buffer_from_info (dst_vinfo,

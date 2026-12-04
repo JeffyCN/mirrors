@@ -14,6 +14,9 @@
 
 #include <string.h>
 
+GST_DEBUG_CATEGORY_STATIC (gst_rga_util_debug);
+#define GST_CAT_DEFAULT gst_rga_util_debug
+
 /* The formats both the driver and this mapping can describe; mirrors
  * the gst <-> rga format table of the legacy mpp conversion tier.
  *
@@ -90,6 +93,122 @@ gst_rga_pitch_unsupported_at (guint index, gint width)
 
   return GST_VIDEO_INFO_PLANE_STRIDE (&info, 0) %
       gst_rga_formats_[index].walign != 0;
+}
+
+/* Capability probe.
+ *
+ * Which formats the RGA cores take differs per core generation and
+ * per side of a job, and librga keeps that knowledge to itself: a job
+ * on a format no core takes is refused when it is submitted, long
+ * after the caps negotiation promised the format.  imcheck() runs the
+ * validation improcess() starts with, without submitting anything, so
+ * asking it about a format answers the capability question at caps
+ * time.  The validation never looks at the buffer memory, so the
+ * probe descriptors carry none.  On a multi-core device librga merges
+ * the per-core format masks, which makes the answer "some core takes
+ * the format on that side". */
+#define GST_RGA_PROBE_SIZE 64
+
+static IM_STATUS
+gst_rga_probe (RgaSURF_FORMAT src_format, RgaSURF_FORMAT dst_format)
+{
+  rga_buffer_t src = { 0, };
+  rga_buffer_t dst = { 0, };
+  rga_buffer_t pat = { 0, };
+  im_rect rect = { 0, 0, GST_RGA_PROBE_SIZE, GST_RGA_PROBE_SIZE };
+
+  src.width = dst.width = GST_RGA_PROBE_SIZE;
+  src.height = dst.height = GST_RGA_PROBE_SIZE;
+  /* The size doubles as both strides: 64 units per row keep every
+   * table format aligned for any row alignment librga asks for. */
+  src.wstride = dst.wstride = GST_RGA_PROBE_SIZE;
+  src.hstride = dst.hstride = GST_RGA_PROBE_SIZE;
+  src.format = src_format;
+  dst.format = dst_format;
+
+  return imcheck_t (src, dst, pat, rect, rect, rect, 0);
+}
+
+/* Probe answers per table entry and side: 0 not probed yet, 1 a core
+ * takes the format, -1 none does.  Each is written once under the
+ * lock and read without it afterwards. */
+static gint gst_rga_caps_answer[G_N_ELEMENTS (gst_rga_formats_)][2];
+static GMutex gst_rga_caps_lock;
+
+/* The control row of the probe: NV12 feeds and leaves every core
+ * librga knows.  Any other answer means the probe itself is out of
+ * order (no device, no permission, a librga speaking other status
+ * codes), and then no answer may be trusted: every format stays.
+ * Called under the lock. */
+static gboolean
+gst_rga_probe_usable (void)
+{
+  static gint usable;
+  IM_STATUS status;
+
+  if (!usable) {
+    status = gst_rga_probe (RK_FORMAT_YCbCr_420_SP, RK_FORMAT_YCbCr_420_SP);
+    usable = status > 0 ? 1 : -1;
+    if (usable < 0)
+      GST_WARNING ("RGA capability probe unusable (status %d), keeping "
+          "every format", (gint) status);
+  }
+
+  return usable > 0;
+}
+
+/* Called under the lock. */
+static gint
+gst_rga_probe_answer (RgaSURF_FORMAT format, gboolean output)
+{
+  IM_STATUS status;
+
+  /* Only IM_STATUS_NOT_SUPPORTED speaks about the cores: the probe
+   * geometry satisfies every other rule the validation enforces, so
+   * a different status has another cause and must not cost a working
+   * board a format. */
+  if (output)
+    status = gst_rga_probe (RK_FORMAT_YCbCr_420_SP, format);
+  else
+    status = gst_rga_probe (format, RK_FORMAT_YCbCr_420_SP);
+
+  return status == IM_STATUS_NOT_SUPPORTED ? -1 : 1;
+}
+
+gboolean
+gst_rga_caps_supported_at (guint index, gboolean output)
+{
+  const struct gst_rga_format_entry *e;
+  gint answer;
+
+  if (index >= G_N_ELEMENTS (gst_rga_formats_))
+    return FALSE;
+
+  output = output != FALSE;
+  answer = g_atomic_int_get (&gst_rga_caps_answer[index][output]);
+
+  if (!answer) {
+    g_mutex_lock (&gst_rga_caps_lock);
+
+    GST_DEBUG_CATEGORY_INIT (gst_rga_util_debug, "rgautil", 0,
+        "RGA conversion core");
+
+    e = &gst_rga_formats_[index];
+    answer = gst_rga_caps_answer[index][output];
+    if (!answer) {
+      answer = gst_rga_probe_usable ()?
+          gst_rga_probe_answer (e->rga_format, output) : 1;
+      g_atomic_int_set (&gst_rga_caps_answer[index][output], answer);
+      if (answer < 0)
+        GST_INFO ("no RGA core takes %s as %s",
+            gst_video_format_to_string (e->gst_format),
+            output ? "output" : "input");
+    }
+
+    g_mutex_unlock (&gst_rga_caps_lock);
+  }
+
+  return answer > 0;
 }
 
 void

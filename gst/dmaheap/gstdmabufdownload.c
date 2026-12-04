@@ -214,7 +214,10 @@ gst_dmabuf_download_set_caps (GstBaseTransform * trans, GstCaps * incaps,
      * The producer's actual strides live in the buffer's video meta,
      * so a caps-time pitch guess would reject valid padded frames
      * (the packed 10-bit producer pads rows to 64 bytes). */
-    if (idx >= 0) {
+    /* The blitter reads and writes the same format, so the cores must
+     * take it on both sides. */
+    if (idx >= 0 && gst_rga_caps_supported_at ((guint) idx, FALSE) &&
+        gst_rga_caps_supported_at ((guint) idx, TRUE)) {
       self->rga_fmt_index = idx;
       self->rga_active = TRUE;
       GST_INFO_OBJECT (self, "download will use the RGA blitter");

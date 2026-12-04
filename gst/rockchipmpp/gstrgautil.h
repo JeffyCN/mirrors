@@ -35,6 +35,11 @@ const struct gst_rga_format_entry *gst_rga_format_at (guint index);
  * gate is decided at caps time already. */
 gboolean gst_rga_pitch_unsupported_at (guint index, gint width);
 
+/* True when the RGA cores take table entry @index on the given side
+ * of a job: the source, or the destination when @output is set.  Each
+ * plugin holding this file probes an answer once and keeps it. */
+gboolean gst_rga_caps_supported_at (guint index, gboolean output);
+
 /* Overlay a buffer's GstVideoMeta strides and offsets onto @info so
  * the wrap below describes the memory the producer actually wrote. */
 void gst_rga_info_apply_video_meta (GstVideoInfo * info, GstBuffer * buffer);

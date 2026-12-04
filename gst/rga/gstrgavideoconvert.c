@@ -33,6 +33,11 @@
  * the dma fd when the input is a dmabuf and a mapped virtual address
  * otherwise.
  *
+ * A conversion is an RGA job, so the formats the cores read are the
+ * ones accepted on the sink pad and those they write are the ones
+ * produced on the src pad.  A same-format link in system memory
+ * passes through instead and asks no core for the format.
+ *
  * Only the linear dmabuf layout can be described to the driver; the
  * dma-drm caps with a non-linear modifier are rejected.
  *
@@ -228,25 +233,27 @@ gst_rga_take_format_list (GstStructure * structure, const gchar * field,
   gst_structure_take_value (structure, field, &value);
 }
 
-/* Fill @formats with every supported format name, in table order. */
+/* Set @field to the formats the cores read, in table order, with @own
+ * added when valid and with every format listed when @all is set: a
+ * same-format system-memory link runs in passthrough, which needs no
+ * core, and a system-memory output that is not fixed to one format
+ * leaves that open for all of them. */
 static void
-gst_rga_full_format_names (GPtrArray * formats)
+gst_rga_set_input_format_list (GstStructure * structure,
+    const gchar * field, guint own, gboolean all)
 {
+  GPtrArray *formats = g_ptr_array_new_with_free_func (g_free);
   guint i;
 
-  for (i = 0; i < gst_rga_formats_count (); i++)
+  for (i = 0; i < gst_rga_formats_count (); i++) {
+    if (!all && i != own && !gst_rga_caps_supported_at (i, FALSE))
+      continue;
+
     g_ptr_array_add (formats,
         g_strdup (gst_video_format_to_string (gst_rga_format_at
                 (i)->gst_format)));
-}
+  }
 
-/* Set @field to the full supported format list. */
-static void
-gst_rga_set_full_format_list (GstStructure * structure, const gchar * field)
-{
-  GPtrArray *formats = g_ptr_array_new_with_free_func (g_free);
-
-  gst_rga_full_format_names (formats);
   gst_rga_take_format_list (structure, field, formats);
 
   g_ptr_array_unref (formats);
@@ -267,11 +274,16 @@ gst_rga_structure_format_index (const GstStructure * structure,
   return gst_rga_format_index (gst_video_format_from_string (format));
 }
 
-/* Full format list with @keep first when valid, so fixation prefers
- * the passthrough form. */
+/* Set @field to the formats the cores write, in table order and with
+ * @keep first when valid, so fixation prefers the passthrough form.
+ * @keep is listed whatever the cores do with it: with identical caps
+ * on both pads the element runs in passthrough and submits no job.
+ * @all lists every table format, for a system-memory output that is
+ * not fixed to one format: until caps are fixed any format may still
+ * end up the same on both pads, and set_caps decides then. */
 static void
-gst_rga_set_full_format_list_keep (GstStructure * structure,
-    const gchar * field, guint keep)
+gst_rga_set_output_format_list (GstStructure * structure,
+    const gchar * field, guint keep, gboolean all)
 {
   GPtrArray *formats = g_ptr_array_new_with_free_func (g_free);
   guint i;
@@ -284,6 +296,9 @@ gst_rga_set_full_format_list_keep (GstStructure * structure,
   for (i = 0; i < gst_rga_formats_count (); i++) {
     if (i == keep)
       continue;
+    if (!all && !gst_rga_caps_supported_at (i, TRUE))
+      continue;
+
     g_ptr_array_add (formats,
         g_strdup (gst_video_format_to_string (gst_rga_format_at
                 (i)->gst_format)));
@@ -436,10 +451,11 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
   n = gst_caps_get_size (caps);
 
   if (direction == GST_PAD_SINK) {
-    /* Caps on the sink pad: every supported input structure converts
-     * to any supported format on the src pad, so answer with the full
-     * set the way videoconvert does; restricting the answer to the
-     * input formats would empty the peer-filter chain of downstream
+    /* Caps on the sink pad: an input structure converts to the formats
+     * the cores write and, in system memory, passes through in its own
+     * format when that is fixed.  The answer keeps every structure the
+     * peer may fixate, as videoconvert does: restricting the answer to
+     * the input formats would empty the peer-filter chain of downstream
      * capsfilters during allowed-caps queries. */
     res = gst_caps_new_empty ();
 
@@ -451,14 +467,42 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
 
     for (i = 0; i < n; i++) {
       const GstStructure *structure = gst_caps_get_structure (caps, i);
-      gint width = 0;
-      guint keep = GST_RGA_FORMATS_UNKNOWN;
+      gboolean sink_dmabuf =
+          gst_caps_features_contains (gst_caps_get_features (caps, i),
+          GST_CAPS_FEATURE_MEMORY_DMABUF);
+      guint keep = gst_rga_structure_format_index (structure, "format");
+      gboolean keep_readable = keep != GST_RGA_FORMATS_UNKNOWN &&
+          gst_rga_caps_supported_at (keep, FALSE);
+      gboolean keep_writable = keep != GST_RGA_FORMATS_UNKNOWN &&
+          gst_rga_caps_supported_at (keep, TRUE);
+      gboolean all_out;
+      gboolean keep_passthrough_only;
+      gboolean keep_sysmem_passthrough;
       GstStructure *s;
 
-      if (gst_structure_get_int (structure, "width", &width) && width >= 1
-          && !gst_caps_features_contains (gst_caps_get_features (caps, i),
-              GST_CAPS_FEATURE_MEMORY_DMABUF))
-        keep = gst_rga_structure_format_index (structure, "format");
+      /* A system-memory output fixed to no single table format must not
+       * be gated to the writable formats when the sink is system
+       * memory, where passthrough only needs the format on both pads to
+       * be the same.  A dmabuf sink cannot passthrough to system-memory
+       * output, so that output stays gated to writable formats. */
+      all_out = self->direction == 0 && !sink_dmabuf &&
+          keep == GST_RGA_FORMATS_UNKNOWN;
+
+      /* A fixed sink format that the cores cannot read is converted by
+       * no job.  From system memory it still passes through in the same
+       * format without rotation; otherwise it has no path. */
+      keep_passthrough_only = self->direction == 0 && !sink_dmabuf &&
+          keep != GST_RGA_FORMATS_UNKNOWN && !keep_readable;
+
+      if (keep != GST_RGA_FORMATS_UNKNOWN && !keep_readable &&
+          !keep_passthrough_only)
+        continue;
+
+      /* A fixed system-memory sink format the cores can read but not
+       * write converts to other formats, and passes through only in its
+       * own. */
+      keep_sysmem_passthrough = self->direction == 0 && !sink_dmabuf &&
+          keep != GST_RGA_FORMATS_UNKNOWN && keep_readable && !keep_writable;
 
       /* The output geometry is free: the element scales, and the
        * fixed output width the peer fixates is alignment-checked in
@@ -466,61 +510,123 @@ gst_rga_video_convert_transform_caps (GstBaseTransform * trans,
        * converter and the dma-drm consumers prefer it; a sysmem-only
        * peer still intersects down to the system-memory form, whose
        * own format comes first so same-format links passthrough. */
-      s = gst_structure_copy (structure);
-      gst_structure_remove_field (s, "drm-format");
-      gst_structure_remove_field (s, "width");
-      gst_structure_remove_field (s, "height");
-      gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
-          "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
-      gst_rga_set_full_format_list_keep (s, "format", GST_RGA_FORMATS_UNKNOWN);
-      gst_caps_append_structure_full (res, s,
-          gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+      if (!keep_passthrough_only) {
+        s = gst_structure_copy (structure);
+        gst_structure_remove_field (s, "drm-format");
+        gst_structure_remove_field (s, "width");
+        gst_structure_remove_field (s, "height");
+        gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
+            "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
+        gst_rga_set_output_format_list (s, "format", GST_RGA_FORMATS_UNKNOWN,
+            FALSE);
+        gst_caps_append_structure_full (res, s,
+            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+      }
 
       s = gst_structure_copy (structure);
       gst_structure_remove_field (s, "drm-format");
-      gst_structure_remove_field (s, "width");
-      gst_structure_remove_field (s, "height");
-      gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
-          "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
-      gst_rga_set_full_format_list_keep (s, "format", keep);
+      if (keep_passthrough_only) {
+        gst_structure_set (s, "format", G_TYPE_STRING,
+            gst_video_format_to_string (gst_rga_format_at (keep)->gst_format),
+            NULL);
+      } else {
+        gst_structure_remove_field (s, "width");
+        gst_structure_remove_field (s, "height");
+        gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
+            "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
+        gst_rga_set_output_format_list (s, "format",
+            (keep_writable ||
+                keep == GST_RGA_FORMATS_UNKNOWN) ? keep :
+            GST_RGA_FORMATS_UNKNOWN, all_out);
+      }
       gst_caps_append_structure_full (res, s,
           gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY, NULL));
+
+      if (keep_sysmem_passthrough) {
+        s = gst_structure_copy (structure);
+        gst_structure_remove_field (s, "drm-format");
+        gst_structure_set (s, "format", G_TYPE_STRING,
+            gst_video_format_to_string (gst_rga_format_at (keep)->gst_format),
+            NULL);
+        gst_caps_append_structure_full (res, s,
+            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY, NULL));
+      }
     }
   } else {
     /* Caps on the src pad: the sink pad accepts every input form of
-     * the supported formats, since any of them converts to any other. */
+     * the formats the cores read, since any of them converts to any
+     * other.  A system-memory output that is not fixed to one format
+     * also keeps the formats that can only pass through. */
     res = gst_caps_new_empty ();
 
     for (i = 0; i < n; i++) {
       const GstStructure *structure = gst_caps_get_structure (caps, i);
+      gboolean dmabuf =
+          gst_caps_features_contains (gst_caps_get_features (caps, i),
+          GST_CAPS_FEATURE_MEMORY_DMABUF);
+      guint own = gst_rga_structure_format_index (structure, "format");
+      /* Only a system-memory output without rotation passes through
+       * from the same format. */
+      guint keep_in = dmabuf || self->direction != 0 ?
+          GST_RGA_FORMATS_UNKNOWN : own;
+      gboolean own_writable =
+          own == GST_RGA_FORMATS_UNKNOWN ||
+          gst_rga_caps_supported_at (own, TRUE);
       GstStructure *s;
+
+      /* A system-memory output passes through from the same format
+       * without a job, whatever the cores do with it.  The formats
+       * are only gated for an output fixed to one of them, and for
+       * every dmabuf output, which never passes through: until caps
+       * are fixed any format may still end up the same on both pads,
+       * and set_caps decides then. */
+      gboolean all = self->direction == 0 && !dmabuf &&
+          own == GST_RGA_FORMATS_UNKNOWN;
+      /* A fixed output format the cores cannot write is produced by no
+       * job.  A system-memory one still passes through from the same
+       * format without rotation; a dmabuf one has no path. */
+      gboolean own_passthrough_only = self->direction == 0 && !dmabuf &&
+          own != GST_RGA_FORMATS_UNKNOWN && !own_writable;
+
+      if (own != GST_RGA_FORMATS_UNKNOWN && !own_writable &&
+          !own_passthrough_only)
+        continue;
 
       /* Every input form is accepted: an input-side width gate would
        * be unsound, because producers may push dmabuf buffers with
        * padded video-meta strides under plain system-memory caps
        * (mppvideodec does).  The input geometry is judged at runtime,
-       * from the strides the buffers actually carry. */
-      /* The input geometry is free too: the element scales between
-       * whichever geometries the two sides negotiate. */
+       * from the strides the buffers actually carry, and it is free:
+       * the element scales between whichever geometries the two pads
+       * negotiate. */
       s = gst_structure_copy (structure);
       gst_structure_remove_field (s, "drm-format");
-      gst_structure_remove_field (s, "width");
-      gst_structure_remove_field (s, "height");
-      gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
-          "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
-      gst_rga_set_full_format_list (s, "format");
+      if (own_passthrough_only) {
+        gst_structure_set (s, "format", G_TYPE_STRING,
+            gst_video_format_to_string (gst_rga_format_at (own)->gst_format),
+            NULL);
+      } else {
+        gst_structure_remove_field (s, "width");
+        gst_structure_remove_field (s, "height");
+        gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
+            "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
+        gst_rga_set_input_format_list (s, "format", keep_in, all);
+      }
       gst_caps_append_structure_full (res, s,
           gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_SYSTEM_MEMORY, NULL));
 
-      s = gst_structure_copy (structure);
-      gst_structure_remove_field (s, "drm-format");
-      gst_structure_remove_field (s, "width");
-      gst_structure_remove_field (s, "height");
-      gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
-          "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
-      gst_rga_set_full_format_list (s, "format");
-      gst_caps_append_structure_full (res, s,
-          gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+      if (!own_passthrough_only) {
+        s = gst_structure_copy (structure);
+        gst_structure_remove_field (s, "drm-format");
+        gst_structure_remove_field (s, "width");
+        gst_structure_remove_field (s, "height");
+        gst_structure_set (s, "width", GST_TYPE_INT_RANGE, 1, G_MAXINT,
+            "height", GST_TYPE_INT_RANGE, 1, G_MAXINT, NULL);
+        gst_rga_set_input_format_list (s, "format", GST_RGA_FORMATS_UNKNOWN,
+            FALSE);
+        gst_caps_append_structure_full (res, s,
+            gst_caps_features_new (GST_CAPS_FEATURE_MEMORY_DMABUF, NULL));
+      }
     }
 
     /* NOTE: no dma-drm output variant here either - the element can
@@ -566,7 +672,8 @@ gst_rga_video_convert_set_caps (GstBaseTransform * trans, GstCaps * incaps,
 {
   GstRgaVideoConvert *self = GST_RGA_VIDEO_CONVERT (trans);
   GstVideoInfoDmaDrm drm_info;
-  GstVideoFormat format;
+  gboolean passthrough;
+  guint index;
 
   if (gst_video_is_dma_drm_caps (incaps)) {
     if (!gst_video_info_dma_drm_from_caps (&drm_info, incaps))
@@ -593,35 +700,49 @@ gst_rga_video_convert_set_caps (GstBaseTransform * trans, GstCaps * incaps,
    * sysmem-only input, must not passthrough even on identical caps:
    * the passthrough would push input-memory buffers under the
    * negotiated output caps. */
-  gst_base_transform_set_passthrough (trans,
-      self->direction == 0 && !self->out_dmabuf &&
-      gst_caps_is_equal (incaps, outcaps));
+  passthrough = self->direction == 0 && !self->out_dmabuf &&
+      gst_caps_is_equal (incaps, outcaps);
+  gst_base_transform_set_passthrough (trans, passthrough);
 
-  format = GST_VIDEO_INFO_FORMAT (&self->in_info);
-  if (format == GST_VIDEO_FORMAT_UNKNOWN ||
-      gst_rga_format_index (format) == GST_RGA_FORMATS_UNKNOWN)
+  /* Every conversion is a job, so the cores must read the input and
+   * write the output.  Passthrough submits none, which keeps a
+   * same-format link negotiable for a format the cores lack. */
+  index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&self->in_info));
+  if (index == GST_RGA_FORMATS_UNKNOWN ||
+      (!passthrough && !gst_rga_caps_supported_at (index, FALSE)))
     return FALSE;
 
-  format = GST_VIDEO_INFO_FORMAT (&self->out_info);
-  if (format == GST_VIDEO_FORMAT_UNKNOWN ||
-      gst_rga_format_index (format) == GST_RGA_FORMATS_UNKNOWN)
+  index = gst_rga_format_index (GST_VIDEO_INFO_FORMAT (&self->out_info));
+  if (index == GST_RGA_FORMATS_UNKNOWN ||
+      (!passthrough && !gst_rga_caps_supported_at (index, TRUE)))
     return FALSE;
 
-  /* The element only allocates tight-pitch output buffers, so a
-   * 10-bit output geometry whose plane-0 pitch misses the 64-byte
-   * alignment librga demands is decided by the caps alone: refuse it
-   * here instead of failing every frame at runtime.  Identical caps
-   * on both pads are exempt - the element runs in passthrough and
-   * submits no RGA job.  The input side is not gated here: producers
-   * may push dmabuf buffers with padded video-meta strides under
-   * plain system-memory caps (mppvideodec does), so the real input
-   * geometry is only known at runtime, from the strides the buffers
-   * carry. */
-  if (!gst_caps_is_equal (incaps, outcaps) &&
-      gst_rga_pitch_unsupported_at (gst_rga_format_index
-          (GST_VIDEO_INFO_FORMAT (&self->out_info)),
-          GST_VIDEO_INFO_WIDTH (&self->out_info)))
-    return FALSE;
+  /* librga refuses a job whose YUV frames have an odd width or height
+   * whatever memory they live in, and the tight-pitch system-memory
+   * output adds a pitch-alignment rule of its own.  Both are decided
+   * by the caps: refuse such a conversion here instead of failing
+   * every frame at runtime.  Passthrough submits no job.  The input
+   * strides are not gated here: producers may push dmabuf buffers
+   * with padded video-meta strides under plain system-memory caps
+   * (mppvideodec does), so those are judged at runtime, from the
+   * strides the buffers carry. */
+  if (!gst_caps_is_equal (incaps, outcaps)) {
+    const struct gst_rga_format_entry *in_e =
+        gst_rga_format_at (gst_rga_format_index
+            (GST_VIDEO_INFO_FORMAT (&self->in_info)));
+    const struct gst_rga_format_entry *out_e =
+        gst_rga_format_at (gst_rga_format_index
+            (GST_VIDEO_INFO_FORMAT (&self->out_info)));
+
+    if ((in_e->is_yuv && (GST_VIDEO_INFO_WIDTH (&self->in_info) % 2 != 0 ||
+            GST_VIDEO_INFO_HEIGHT (&self->in_info) % 2 != 0)) ||
+        (out_e->is_yuv && (GST_VIDEO_INFO_WIDTH (&self->out_info) % 2 != 0 ||
+            GST_VIDEO_INFO_HEIGHT (&self->out_info) % 2 != 0)) ||
+        gst_rga_pitch_unsupported_at (gst_rga_format_index
+            (GST_VIDEO_INFO_FORMAT (&self->out_info)),
+            GST_VIDEO_INFO_WIDTH (&self->out_info)))
+      return FALSE;
+  }
 
   return TRUE;
 }
