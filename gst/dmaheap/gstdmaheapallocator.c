@@ -4,6 +4,7 @@
 
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
@@ -15,7 +16,80 @@
 GST_DEBUG_CATEGORY (gst_dma_heap_allocator_debug);
 #define GST_CAT_DEFAULT gst_dma_heap_allocator_debug
 
-#define DEFAULT_HEAP_NAME "cma"
+static gint
+compare_heap_names (gconstpointer a, gconstpointer b)
+{
+  return g_strcmp0 (*((gchar * const *) a), *((gchar * const *) b));
+}
+
+/* Pick the heap for callers that did not name one.
+ *
+ * Nothing in user space reports the kind of memory a heap hands out: the
+ * kernel documents the heap name as the only discriminant, and no ioctl
+ * or sysfs attribute answers "is this CMA".  A reserved-memory pool shows
+ * up under whatever its device-tree node is called, so the name cannot be
+ * hardcoded either.  Enumerate the device directory and take the first
+ * device that is not a virtually contiguous heap; sorting keeps the
+ * choice stable because the directory order is not.
+ *
+ * Returns the heap name, or NULL when nothing suitable exists. */
+static gchar *
+pick_default_heap (void)
+{
+  GDir *dir;
+  const gchar *name;
+  GPtrArray *candidates;
+  gchar *picked;
+  GError *error = NULL;
+  guint i;
+
+  dir = g_dir_open (GST_DMA_HEAP_ROOT, 0, &error);
+  if (!dir) {
+    GST_ERROR ("cannot read %s: %s", GST_DMA_HEAP_ROOT, error->message);
+    g_clear_error (&error);
+    return NULL;
+  }
+
+  candidates = g_ptr_array_new_with_free_func (g_free);
+
+  while ((name = g_dir_read_name (dir))) {
+    struct stat st;
+    gchar *path;
+    gboolean device;
+
+    if (g_str_has_prefix (name, GST_DMA_HEAP_NON_CONTIG_PREFIX)) {
+      GST_DEBUG ("skipping non-contiguous heap %s", name);
+      continue;
+    }
+
+    /* Only a device is a heap. */
+    path = g_strdup_printf ("%s/%s", GST_DMA_HEAP_ROOT, name);
+    device = stat (path, &st) == 0 && S_ISCHR (st.st_mode);
+    g_free (path);
+    if (!device) {
+      GST_DEBUG ("skipping %s: not a device", name);
+      continue;
+    }
+
+    g_ptr_array_add (candidates, g_strdup (name));
+  }
+  g_dir_close (dir);
+
+  for (i = 0; i < candidates->len; i++)
+    GST_INFO ("dma heap candidate: %s", (gchar *) candidates->pdata[i]);
+
+  if (candidates->len == 0) {
+    GST_ERROR ("no dma heap to use in %s", GST_DMA_HEAP_ROOT);
+    g_ptr_array_free (candidates, TRUE);
+    return NULL;
+  }
+
+  g_ptr_array_sort (candidates, compare_heap_names);
+  picked = g_strdup (candidates->pdata[0]);
+  g_ptr_array_free (candidates, TRUE);
+
+  return picked;
+}
 
 static void gst_dma_heap_allocator_class_init (GstDmaHeapAllocatorClass *
     klass);
@@ -128,6 +202,8 @@ GstAllocator *
 gst_dma_heap_allocator_new (const gchar * heap_name)
 {
   GstDmaHeapAllocator *self;
+  gchar *picked = NULL;
+  const gchar *name = heap_name;
   gchar *path;
 
   /* The failed open below logs, and a log made before the category
@@ -135,23 +211,34 @@ gst_dma_heap_allocator_new (const gchar * heap_name)
   GST_DEBUG_CATEGORY_INIT (gst_dma_heap_allocator_debug,
       "dmaheapallocator", 0, "DMA-BUF heaps allocator");
 
-  if (!heap_name || !*heap_name)
-    heap_name = DEFAULT_HEAP_NAME;
+  /* An empty name selects the default heap discovered at runtime;
+   * an explicitly named heap is never substituted. */
+  if (!name || !*name) {
+    picked = pick_default_heap ();
+    if (!picked)
+      return NULL;
+    name = picked;
+  } else if (strchr (name, '/')) {
+    GST_ERROR ("'%s' is not a dma heap name", name);
+    return NULL;
+  }
 
   self = g_object_new (GST_TYPE_DMA_HEAP_ALLOCATOR, NULL);
-  self->heap_name = g_strdup (heap_name);
+  self->heap_name = g_strdup (name);
 
-  path = g_strdup_printf ("/dev/dma_heap/%s", heap_name);
+  path = g_strdup_printf ("%s/%s", GST_DMA_HEAP_ROOT, name);
   self->heap_fd = open (path, O_RDWR | O_CLOEXEC);
   if (self->heap_fd < 0) {
     GST_ERROR ("failed to open dma heap '%s': %s", path, g_strerror (errno));
     g_free (path);
+    g_free (picked);
     gst_object_unref (self);
     return NULL;
   }
 
   GST_INFO ("opened dma heap %s (fd %d)", path, self->heap_fd);
   g_free (path);
+  g_free (picked);
 
   return GST_ALLOCATOR (self);
 }

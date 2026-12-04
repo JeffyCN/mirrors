@@ -6,6 +6,15 @@
 
 G_BEGIN_DECLS;
 
+/* The dma-heap device directory, and the name prefix of the heaps that
+ * hand out virtually contiguous memory only.  Consumers that need
+ * physically contiguous buffers cannot use those, so heap
+ * auto-selection never picks them.  The kernel exposes no attribute
+ * describing a heap's backing memory, so the name is all user space
+ * has to go on. */
+#define GST_DMA_HEAP_ROOT "/dev/dma_heap"
+#define GST_DMA_HEAP_NON_CONTIG_PREFIX "system"
+
 #define GST_TYPE_DMA_HEAP_ALLOCATOR (gst_dma_heap_allocator_get_type ())
 #define GST_IS_DMA_HEAP_ALLOCATOR(obj) \
     (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GST_TYPE_DMA_HEAP_ALLOCATOR))

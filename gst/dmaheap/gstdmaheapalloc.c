@@ -34,8 +34,12 @@
  * the dma-drm drm-format strings are bare fourccs, which is how
  * DRM_FORMAT_MOD_LINEAR serializes.
  *
- * The heap can be selected with the #GstDmaHeapAlloc:heap property
- * (default "cma").
+ * The heap can be selected with the #GstDmaHeapAlloc:heap-name
+ * property. Left empty it uses the first device in /dev/dma_heap that
+ * is not a system heap, which covers the vendor "cma" spelling, the
+ * mainline "reserved" name, and the device-tree node name a
+ * reserved-memory pool shows up under. The
+ * former #GstDmaHeapAlloc:heap property stays as a deprecated alias.
  *
  * Plane strides are padded to a multiple of 16 pixels and the vertical
  * stride to a multiple of 16 rows (the minimum pitch EGL dmabuf
@@ -68,9 +72,6 @@
 GST_DEBUG_CATEGORY_STATIC (gst_dma_heap_alloc_debug);
 #define GST_CAT_DEFAULT gst_dma_heap_alloc_debug
 
-#define DEFAULT_HEAP "cma"
-#define HEAP_TYPES "cma,system,system-uncached"
-
 /* EGL dmabuf importers (mali and others) reject buffers whose plane pitch
  * is not a multiple of 16 pixels, while KMS scanout accepts any pitch, so
  * an unaligned dmabuf displays through kmssink but every EGL consumer
@@ -91,7 +92,8 @@ GST_DEBUG_CATEGORY_STATIC (gst_dma_heap_alloc_debug);
 enum
 {
   PROP_0,
-  PROP_HEAP,
+  PROP_HEAP_NAME,
+  PROP_HEAP,                    /* former spelling of heap-name */
 };
 
 static GstStaticPadTemplate gst_dma_heap_alloc_sink_template =
@@ -110,6 +112,7 @@ gst_dma_heap_alloc_set_property (GObject * object, guint prop_id,
   GstDmaHeapAlloc *self = GST_DMA_HEAP_ALLOC (object);
 
   switch (prop_id) {
+    case PROP_HEAP_NAME:
     case PROP_HEAP:
       g_free (self->heap);
       self->heap = g_value_dup_string (value);
@@ -127,6 +130,7 @@ gst_dma_heap_alloc_get_property (GObject * object, guint prop_id,
   GstDmaHeapAlloc *self = GST_DMA_HEAP_ALLOC (object);
 
   switch (prop_id) {
+    case PROP_HEAP_NAME:
     case PROP_HEAP:
       g_value_set_string (value, self->heap);
       break;
@@ -520,12 +524,23 @@ gst_dma_heap_alloc_class_init (GstDmaHeapAllocClass * klass)
   gobject_class->get_property = gst_dma_heap_alloc_get_property;
   gobject_class->finalize = gst_dma_heap_alloc_finalize;
 
-  g_object_class_install_property (gobject_class, PROP_HEAP,
-      g_param_spec_string ("heap", "DMA heap",
-          "DMA-BUF heap to allocate from, e.g. " HEAP_TYPES,
-          DEFAULT_HEAP,
+  g_object_class_install_property (gobject_class, PROP_HEAP_NAME,
+      g_param_spec_string ("heap-name", "DMA heap name",
+          "DMA-BUF heap to allocate from, e.g. \"cma\" or \"reserved\", "
+          "or empty to use the first non-system device in "
+          GST_DMA_HEAP_ROOT,
+          NULL,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
           GST_PARAM_MUTABLE_READY));
+
+  /* The name this property had at first, so that existing pipelines
+   * keep working. */
+  g_object_class_install_property (gobject_class, PROP_HEAP,
+      g_param_spec_string ("heap", "DMA heap",
+          "Deprecated: use heap-name instead",
+          NULL,
+          G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS |
+          G_PARAM_DEPRECATED | GST_PARAM_MUTABLE_READY));
 
   gst_element_class_set_static_metadata (gstelement_class,
       "DMA heap allocator", "Filter/Video",
@@ -554,7 +569,8 @@ gst_dma_heap_alloc_class_init (GstDmaHeapAllocClass * klass)
 static void
 gst_dma_heap_alloc_init (GstDmaHeapAlloc * self)
 {
-  self->heap = g_strdup (DEFAULT_HEAP);
+  /* NULL means the default heap, picked when the allocator is created. */
+  self->heap = NULL;
   self->allocator = NULL;
 }
 
