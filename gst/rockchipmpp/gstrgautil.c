@@ -34,6 +34,10 @@ const struct gst_rga_format_entry gst_rga_formats_[] = {
   {GST_VIDEO_FORMAT_NV21, RK_FORMAT_YCrCb_420_SP, 1, TRUE, 16, 1},
   {GST_VIDEO_FORMAT_NV16, RK_FORMAT_YCbCr_422_SP, 1, TRUE, 16, 0},
   {GST_VIDEO_FORMAT_NV61, RK_FORMAT_YCrCb_422_SP, 1, TRUE, 16, 0},
+  /* Packed 4:2:2 is a per-core capability that even differs between
+   * the two sides of a job on the same device, so this entry is
+   * promised solely where the capability probe below answers for it. */
+  {GST_VIDEO_FORMAT_UYVY, RK_FORMAT_UYVY_422, 2, TRUE, 16, 0},
   {GST_VIDEO_FORMAT_BGR16, RK_FORMAT_RGB_565, 2, FALSE, 16, 0},
   {GST_VIDEO_FORMAT_RGB16, RK_FORMAT_BGR_565, 2, FALSE, 16, 0},
   /* The 5-5-5 formats stay out: this driver advertises ARGB_5551 in
