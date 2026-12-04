@@ -48,6 +48,10 @@
  * the unpadded geometry and the padded layout travels in each buffer's
  * GstVideoMeta.
  *
+ * An input dmabuf that this plugin's heap allocator handed out and
+ * that already carries this layout is handed on as it is instead of
+ * being copied.
+ *
  * ## Example launch line
  * |[
  * gst-launch-1.0 videotestsrc ! dmaheapalloc ! mpph265enc ! fakesink
@@ -332,6 +336,58 @@ dma_heap_alloc_info_from_caps (GstCaps * caps, GstVideoInfo * info)
   return gst_video_info_from_caps (info, caps);
 }
 
+/* Whether @input may stand in for the output as it is: one dma-buf
+ * from the heap @allocator serves, holding a frame with the very
+ * layout this element pads its own output to (@padded).  A buffer from
+ * another heap would quietly change the memory the heap-name property
+ * selects, and a tighter or different layout would break the padding
+ * promise downstream, so both still take the copy.  A buffer without
+ * a video meta has no layout to compare, and a cropped one must lose
+ * its crop meta: both take the copy. */
+static gboolean
+dma_heap_alloc_forwardable (GstAllocator * allocator,
+    const GstVideoInfo * info, const GstVideoInfo * padded, GstBuffer * input)
+{
+  GstVideoMeta *meta;
+  GstMemory *mem;
+  gsize offset, usable;
+  guint i;
+
+  if (gst_buffer_n_memory (input) != 1)
+    return FALSE;
+
+  /* The copy leaves metas behind, a handed-on frame would not: a
+   * cropped frame takes the copy, as before. */
+  if (gst_buffer_get_video_crop_meta (input))
+    return FALSE;
+
+  /* Only this element's own heap may stand in for an allocation. */
+  mem = gst_buffer_peek_memory (input, 0);
+  if (!gst_dma_heap_allocator_owns_memory (allocator, mem))
+    return FALSE;
+
+  /* The plane offsets count from the start of the memory.  The size
+   * that matters is the usable one: gst_memory_get_sizes() returns it
+   * and reports the allocation capacity separately. */
+  usable = gst_memory_get_sizes (mem, &offset, NULL);
+  if (offset != 0)
+    return FALSE;
+
+  meta = gst_buffer_get_video_meta (input);
+  if (!meta || meta->width != (guint) GST_VIDEO_INFO_WIDTH (info) ||
+      meta->height != (guint) GST_VIDEO_INFO_HEIGHT (info) ||
+      meta->format != GST_VIDEO_INFO_FORMAT (info) ||
+      meta->n_planes != GST_VIDEO_INFO_N_PLANES (info))
+    return FALSE;
+
+  for (i = 0; i < GST_VIDEO_INFO_N_PLANES (info); i++)
+    if (meta->stride[i] != GST_VIDEO_INFO_PLANE_STRIDE (padded, i) ||
+        meta->offset[i] != GST_VIDEO_INFO_PLANE_OFFSET (padded, i))
+      return FALSE;
+
+  return usable >= GST_VIDEO_INFO_SIZE (padded);
+}
+
 static gboolean
 gst_dma_heap_alloc_propose_allocation (GstBaseTransform * trans,
     GstQuery * decide_query, GstQuery * query)
@@ -404,6 +460,14 @@ gst_dma_heap_alloc_prepare_output_buffer (GstBaseTransform * trans,
   gst_video_info_align (&alloc_info, &align);
   size = MAX (GST_VIDEO_INFO_SIZE (&alloc_info), gst_buffer_get_size (input));
 
+  /* An input that already is such a dmabuf needs no copy. */
+  if (dma_heap_alloc_forwardable (self->allocator, &info, &alloc_info, input)) {
+    GST_DEBUG_OBJECT (trans, "forwarding the dmabuf input");
+    gst_caps_unref (caps);
+    *outbuf = input;
+    return GST_FLOW_OK;
+  }
+
   if (!self->pool || !gst_caps_is_equal (caps, self->pool_caps)) {
     GstBufferPool *pool = gst_video_buffer_pool_new ();
     GstStructure *config = gst_buffer_pool_get_config (pool);
@@ -467,6 +531,10 @@ gst_dma_heap_alloc_transform (GstBaseTransform * trans, GstBuffer * in,
   GstVideoInfo in_info, out_info;
   GstVideoFrame src, dst;
   GstCaps *caps;
+
+  /* A forwarded frame is the output itself: nothing to copy. */
+  if (in == out)
+    return GST_FLOW_OK;
 
   /* The output strides are padded, so a contiguous memcpy would skew
    * every plane; copy through GstVideoFrame, which follows each side's

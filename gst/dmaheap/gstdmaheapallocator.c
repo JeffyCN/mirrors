@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
+#include <sys/types.h>
 
 #include <linux/dma-heap.h>
 
@@ -15,6 +16,26 @@
 
 GST_DEBUG_CATEGORY (gst_dma_heap_allocator_debug);
 #define GST_CAT_DEFAULT gst_dma_heap_allocator_debug
+
+/* Which heap device a memory was allocated from, kept on the memory
+ * itself: elements create one heap allocator each, so the allocator a
+ * memory names does not tell memories of the same heap device apart. */
+typedef struct
+{
+  dev_t dev;
+  dev_t rdev;
+} GstDmaHeapDevice;
+
+static GQuark
+heap_device_quark (void)
+{
+  static GQuark quark = 0;
+
+  if (!quark)
+    quark = g_quark_from_static_string ("gst-dma-heap-device");
+
+  return quark;
+}
 
 static gint
 compare_heap_names (gconstpointer a, gconstpointer b)
@@ -150,6 +171,7 @@ gst_dma_heap_allocator_alloc (GstAllocator * allocator, gsize size,
 {
   GstDmaHeapAllocator *self = GST_DMA_HEAP_ALLOCATOR (allocator);
   struct dma_heap_allocation_data data = { 0, };
+  struct stat st;
   GstMemory *mem;
   gint fd;
 
@@ -176,7 +198,39 @@ gst_dma_heap_allocator_alloc (GstAllocator * allocator, gsize size,
     return NULL;
   }
 
+  /* Note the heap device on the memory, for
+   * gst_dma_heap_allocator_owns_memory(). */
+  if (fstat (self->heap_fd, &st) == 0) {
+    GstDmaHeapDevice device = { st.st_dev, st.st_rdev };
+    gpointer copy = g_malloc (sizeof (device));
+
+    memcpy (copy, &device, sizeof (device));
+    gst_mini_object_set_qdata (GST_MINI_OBJECT (mem),
+        heap_device_quark (), copy, g_free);
+  }
+
   return mem;
+}
+
+/* Whether @mem was allocated from the heap @allocator serves.  The device
+ * is asked for here rather than kept in the instance: plugins built apart
+ * share this type by name, so the instance has the fields every build of
+ * it has. */
+gboolean
+gst_dma_heap_allocator_owns_memory (GstAllocator * allocator, GstMemory * mem)
+{
+  GstDmaHeapAllocator *self = GST_DMA_HEAP_ALLOCATOR (allocator);
+  GstDmaHeapDevice *from;
+  struct stat st;
+
+  if (!allocator)
+    return FALSE;
+
+  from = gst_mini_object_get_qdata (GST_MINI_OBJECT (mem),
+      heap_device_quark ());
+
+  return from && fstat (self->heap_fd, &st) == 0 &&
+      from->dev == st.st_dev && from->rdev == st.st_rdev;
 }
 
 static void

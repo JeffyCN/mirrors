@@ -47,6 +47,10 @@ GType gst_dma_heap_allocator_get_type (void);
 
 GstAllocator *gst_dma_heap_allocator_new (const gchar * heap_name);
 
+/* Whether @mem was allocated from the heap @allocator serves. */
+gboolean gst_dma_heap_allocator_owns_memory (GstAllocator * allocator,
+    GstMemory * mem);
+
 G_END_DECLS;
 
 #endif /* __GST_DMA_HEAP_ALLOCATOR_H__ */
