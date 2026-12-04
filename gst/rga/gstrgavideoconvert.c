@@ -267,14 +267,6 @@ gst_rga_structure_format_index (const GstStructure * structure,
   return gst_rga_format_index (gst_video_format_from_string (format));
 }
 
-/* Set @field to the formats servable at a fixed @width: formats
- * whose tight plane-0 pitch misses the wstride alignment at that
- * width are dropped, except @keep.  The element only ever
- * allocates tight-pitch output buffers, so proposing such a
- * conversion would negotiate caps that then fail every frame.
- * @keep names the passthrough exception: with identical caps on both
- * pads the element runs in passthrough and submits no RGA job, so a
- * same-format 10-bit link stays negotiable at any width. */
 /* Full format list with @keep first when valid, so fixation prefers
  * the passthrough form. */
 static void
@@ -299,98 +291,6 @@ gst_rga_set_full_format_list_keep (GstStructure * structure,
 
   gst_rga_take_format_list (structure, field, formats);
   g_ptr_array_unref (formats);
-}
-
-static void
-gst_rga_set_width_format_list (GstStructure * structure, const gchar * field,
-    gint width, guint keep)
-{
-  GPtrArray *formats = g_ptr_array_new_with_free_func (g_free);
-  guint i;
-
-  for (i = 0; i < gst_rga_formats_count (); i++) {
-    if (i != keep && gst_rga_pitch_unsupported_at (i, width))
-      continue;
-
-    g_ptr_array_add (formats,
-        g_strdup (gst_video_format_to_string (gst_rga_format_at
-                (i)->gst_format)));
-  }
-
-  gst_rga_take_format_list (structure, field, formats);
-
-  g_ptr_array_unref (formats);
-}
-
-/* Append the dma-drm variant of @structure covering every supported
- * format with a linear drm fourcc. */
-static void gst_rga_append_dma_drm_structure (GstCaps * caps,
-    const GstStructure * structure, GPtrArray * formats);
-
-static void
-gst_rga_append_dma_drm_full (GstCaps * caps, const GstStructure * structure)
-{
-  GPtrArray *formats = g_ptr_array_new_with_free_func (g_free);
-
-  gst_rga_full_format_names (formats);
-  gst_rga_append_dma_drm_structure (caps, structure, formats);
-
-  g_ptr_array_unref (formats);
-}
-
-/* Collect the drm-format entries of a dma-drm structure as RGA
- * capable plain format names; only linear bare-fourcc entries map. */
-static gboolean
-gst_rga_collect_formats_from_dma_drm (const GstStructure * structure,
-    GPtrArray * formats)
-{
-  const GValue *drm_formats = gst_structure_get_value (structure,
-      "drm-format");
-  GPtrArray *drm_strings;
-  gboolean found = FALSE;
-  guint i;
-
-  if (!drm_formats)
-    return FALSE;
-
-  drm_strings = g_ptr_array_new_with_free_func (g_free);
-
-  if (GST_VALUE_HOLDS_LIST (drm_formats)) {
-    guint n = gst_value_list_get_size (drm_formats);
-
-    for (i = 0; i < n; i++) {
-      const GValue *item = gst_value_list_get_value (drm_formats, i);
-
-      if (G_VALUE_HOLDS_STRING (item))
-        g_ptr_array_add (drm_strings, g_value_dup_string (item));
-    }
-  } else if (G_VALUE_HOLDS_STRING (drm_formats)) {
-    g_ptr_array_add (drm_strings, g_value_dup_string (drm_formats));
-  }
-
-  for (i = 0; i < drm_strings->len; i++) {
-    const gchar *drm_str = g_ptr_array_index (drm_strings, i);
-    guint64 modifier = DRM_FORMAT_MOD_LINEAR;
-    GstVideoFormat format;
-    guint32 fourcc;
-
-    fourcc = gst_video_dma_drm_fourcc_from_string (drm_str, &modifier);
-    if (fourcc == 0 || modifier != DRM_FORMAT_MOD_LINEAR)
-      continue;
-
-    format = gst_video_dma_drm_format_to_gst_format (fourcc, modifier);
-    if (format == GST_VIDEO_FORMAT_UNKNOWN)
-      continue;
-    if (gst_rga_format_index (format) == GST_RGA_FORMATS_UNKNOWN)
-      continue;
-
-    g_ptr_array_add (formats, g_strdup (gst_video_format_to_string (format)));
-    found = TRUE;
-  }
-
-  g_ptr_array_unref (drm_strings);
-
-  return found;
 }
 
 /* Append the dma-drm variant for a set of plain format names. */
