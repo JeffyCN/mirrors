@@ -130,6 +130,11 @@ gst_dma_heap_allocator_new (const gchar * heap_name)
   GstDmaHeapAllocator *self;
   gchar *path;
 
+  /* The failed open below logs, and a log made before the category
+   * exists crashes on GStreamer 1.28.8 when debugging is enabled. */
+  GST_DEBUG_CATEGORY_INIT (gst_dma_heap_allocator_debug,
+      "dmaheapallocator", 0, "DMA-BUF heaps allocator");
+
   if (!heap_name || !*heap_name)
     heap_name = DEFAULT_HEAP_NAME;
 
@@ -145,8 +150,6 @@ gst_dma_heap_allocator_new (const gchar * heap_name)
     return NULL;
   }
 
-  GST_DEBUG_CATEGORY_INIT (gst_dma_heap_allocator_debug,
-      "dmaheapallocator", 0, "DMA-BUF heaps allocator");
   GST_INFO ("opened dma heap %s (fd %d)", path, self->heap_fd);
   g_free (path);
 
