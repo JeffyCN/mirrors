@@ -404,16 +404,21 @@ gst_rga_video_convert_sink_template_caps (void)
 
 /* Prefer the opposite pad's geometry (swapped for 90-degree
  * directions) when the peer leaves the size open, so the generic
- * fixation does not fall back to the range minimum. */
+ * fixation does not fall back to the range minimum.  Prefer its format
+ * too: the intersection follows the peer's format order, so a peer
+ * that lists NV12 before the input format would otherwise get every
+ * frame converted where it could be passed through or handed on. */
 static GstCaps *
 gst_rga_video_convert_fixate_caps (GstBaseTransform * trans,
     GstPadDirection direction, GstCaps * caps, GstCaps * othercaps)
 {
   GstRgaVideoConvert *self = GST_RGA_VIDEO_CONVERT (trans);
   GstVideoInfo info;
+  const gchar *format = NULL;
   gint w = 0, h = 0, i, n;
 
   if (gst_video_info_from_caps (&info, caps)) {
+    format = gst_video_format_to_string (GST_VIDEO_INFO_FORMAT (&info));
     w = GST_VIDEO_INFO_WIDTH (&info);
     h = GST_VIDEO_INFO_HEIGHT (&info);
 
@@ -437,6 +442,9 @@ gst_rga_video_convert_fixate_caps (GstBaseTransform * trans,
     v = gst_structure_get_value (s, "height");
     if (v && GST_VALUE_HOLDS_INT_RANGE (v) && h >= 1)
       gst_structure_fixate_field_nearest_int (s, "height", h);
+
+    if (format)
+      gst_structure_fixate_field_string (s, "format", format);
   }
 
   return
