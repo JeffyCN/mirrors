@@ -98,6 +98,10 @@ struct _GstMppEnc
 
   gboolean prop_dirty;
 
+  /* aligned copy for RGA conversions of misaligned input (GstRgaScratch,
+   * only with RGA support) */
+  gpointer rga_scratch;
+
   MppEncCfg mpp_cfg;
   MppFrame mpp_frame;
 

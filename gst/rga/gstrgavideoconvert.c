@@ -937,42 +937,9 @@ gst_rga_video_convert_transform (GstBaseTransform * trans, GstBuffer * in,
     vir_addr = mapin.data;
     mapped = TRUE;
 
-    /* The RGA driver mishandles raster reads whose plane-0 user
-     * address is not 16-byte aligned (measured on rk3588, RGA3
-     * raster core: a 10-bit base at %16==8 reads as garbage, and an
-     * 8-bit or RGB base at %16==8 starts the read byte stream eight
-     * bytes late, so every converted row opens with the previous
-     * row's tail and the plane lead-in stays unwritten), and
-     * gstreamer system-memory buffers routinely carry such
-     * addresses.  Route misaligned input of every format through an
-     * aligned scratch copy; the memcpy is still far cheaper than the
-     * CPU conversion this element offloads.  Dma-buf input skips
-     * this path entirely: its mapping is page-aligned. */
-    if ((((guintptr) vir_addr +
-                GST_VIDEO_INFO_PLANE_OFFSET (&in_info, 0)) & 0xf) != 0) {
-      gsize offset = GST_VIDEO_INFO_PLANE_OFFSET (&in_info, 0);
-      gsize size = gst_rga_frame_size (in_index, &in_info);
-      guint p;
-
-      /* Rebase the copy at the scratch base instead of preserving
-       * the plane-0 offset: an offset that is itself misaligned
-       * would keep the RGA read misaligned, which is exactly what
-       * this copy works around. */
-      if (self->scratch_size < size - offset) {
-        guint8 *mem = g_malloc (size - offset + 64);
-
-        g_free (self->scratch_mem);
-        self->scratch_mem = mem;
-        self->scratch = (guint8 *) (((guintptr) mem + 63) & ~(guintptr) 63);
-        self->scratch_size = size - offset;
-      }
-
-      memcpy (self->scratch, (guint8 *) vir_addr + offset, size - offset);
-      vir_addr = self->scratch;
-      for (p = 0; p < GST_VIDEO_MAX_PLANES; p++)
-        if (in_info.offset[p] >= offset)
-          in_info.offset[p] -= offset;
-    }
+    /* misaligned user addresses are misread, see gst_rga_read_aligned () */
+    vir_addr = gst_rga_align_read (in_index, vir_addr, &in_info,
+        &self->scratch);
   }
 
   if (!gst_buffer_map (out, &mapout, GST_MAP_WRITE)) {
@@ -1241,9 +1208,7 @@ gst_rga_video_convert_stop (GstBaseTransform * trans)
 
   gst_clear_object (&self->heap_alloc);
 
-  g_clear_pointer (&self->scratch_mem, g_free);
-  self->scratch = NULL;
-  self->scratch_size = 0;
+  gst_rga_scratch_clear (&self->scratch);
 
   return TRUE;
 }

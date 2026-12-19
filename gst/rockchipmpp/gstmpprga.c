@@ -135,10 +135,14 @@ gst_mpp_rga_buffer_from_mpp_frame (MppFrame mframe)
           (&info)), mpp_buffer_get_fd (mbuf), NULL, &info, vstride);
 }
 
+/* @scratch: caller-owned, lazily allocated aligned copy for misaligned
+ * system-memory input; release it with gst_mpp_rga_scratch_free (). */
 gboolean
 gst_mpp_rga_convert (GstBuffer * inbuf, GstVideoInfo * src_vinfo,
-    GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation)
+    GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation,
+    gpointer * scratch)
 {
+  GstVideoInfo src_info = *src_vinfo;
   GstMapInfo mapinfo = { 0, };
   rga_buffer_t src, dst;
   gboolean ret;
@@ -162,11 +166,28 @@ gst_mpp_rga_convert (GstBuffer * inbuf, GstVideoInfo * src_vinfo,
   }
 
   if (fd < 0) {
-    gst_buffer_map (inbuf, &mapinfo, GST_MAP_READ);
+    if (!gst_buffer_map (inbuf, &mapinfo, GST_MAP_READ))
+      return FALSE;
     vir_addr = mapinfo.data;
+
+    /* Misaligned user addresses are misread, see gst_rga_read_aligned ().
+     * A plain copy then costs less on the CPU (the caller's software
+     * path) than a copy into the scratch followed by the job. */
+    if (!gst_rga_read_aligned (vir_addr, &src_info)) {
+      if (!rotation && GST_VIDEO_INFO_FORMAT (&src_info) ==
+          GST_VIDEO_INFO_FORMAT (dst_vinfo)) {
+        gst_buffer_unmap (inbuf, &mapinfo);
+        return FALSE;
+      }
+
+      if (!*scratch)
+        *scratch = g_new0 (GstRgaScratch, 1);
+      vir_addr = gst_rga_align_read (gst_rga_format_index
+          (GST_VIDEO_INFO_FORMAT (&src_info)), vir_addr, &src_info, *scratch);
+    }
   }
 
-  src = gst_mpp_rga_buffer_from_info (src_vinfo, fd, vir_addr);
+  src = gst_mpp_rga_buffer_from_info (&src_info, fd, vir_addr);
   dst = gst_mpp_rga_buffer_from_info (dst_vinfo,
       gst_dmabuf_memory_get_fd (out_mem), NULL);
 
@@ -176,6 +197,15 @@ gst_mpp_rga_convert (GstBuffer * inbuf, GstVideoInfo * src_vinfo,
 
   gst_buffer_unmap (inbuf, &mapinfo);
   return ret;
+}
+
+void
+gst_mpp_rga_scratch_free (gpointer * scratch)
+{
+  if (*scratch) {
+    gst_rga_scratch_clear (*scratch);
+    g_clear_pointer (scratch, g_free);
+  }
 }
 
 gboolean

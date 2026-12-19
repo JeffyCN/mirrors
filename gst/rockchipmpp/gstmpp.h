@@ -178,7 +178,10 @@ MppFrameFormat gst_mpp_gst_format_to_mpp_format (GstVideoFormat format);
 
 #ifdef HAVE_RGA
 gboolean gst_mpp_rga_convert (GstBuffer * inbuf, GstVideoInfo * src_vinfo,
-    GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation);
+    GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation,
+    gpointer * scratch);
+
+void gst_mpp_rga_scratch_free (gpointer * scratch);
 
 gboolean gst_mpp_rga_convert_from_mpp_frame (MppFrame mframe,
     GstMemory * out_mem, GstVideoInfo * dst_vinfo, gint rotation);

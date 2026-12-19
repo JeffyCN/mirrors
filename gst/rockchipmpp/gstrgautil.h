@@ -46,6 +46,27 @@ void gst_rga_info_apply_video_meta (GstVideoInfo * info, GstBuffer * buffer);
 
 gsize gst_rga_frame_size (guint index, GstVideoInfo * info);
 
+/* Aligned copy of a frame for RGA reads from a user address.  Owned
+ * by the caller, released with gst_rga_scratch_clear (). */
+typedef struct
+{
+  guint8 *mem;                  /* g_malloc block behind data */
+  guint8 *data;                 /* 64-byte aligned copy of misaligned input */
+  gsize size;
+} GstRgaScratch;
+
+/* True when the RGA reads the frame at @vir_addr correctly: its
+ * plane-0 user address is 16-byte aligned. */
+gboolean gst_rga_read_aligned (void *vir_addr, GstVideoInfo * info);
+
+/* @vir_addr itself when gst_rga_read_aligned (), otherwise an aligned
+ * copy of the frame in @scratch, with @info's plane offsets rebased
+ * onto it. */
+void *gst_rga_align_read (guint index, void *vir_addr, GstVideoInfo * info,
+    GstRgaScratch * scratch);
+
+void gst_rga_scratch_clear (GstRgaScratch * scratch);
+
 /* Build the rga_buffer_t over a dma fd or a mapped virtual address.
  * Fails (all-zero return) when the geometry misses the stride or
  * rect alignment rules; callers treat !wstride as unsupported. */
