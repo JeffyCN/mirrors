@@ -734,9 +734,11 @@ gst_kms_sink_propose_allocation (GstBaseSink * bsink, GstQuery * query)
         case DRM_FORMAT_YUYV:
           video_format = GST_VIDEO_FORMAT_NV16;
           break;
+#ifdef HAVE_NV16_10LE40
         case DRM_FORMAT_NV20:
           video_format = GST_VIDEO_FORMAT_NV16_10LE40;
           break;
+#endif
         default:
           goto invalid_caps;
       }
@@ -2107,9 +2109,11 @@ gst_x_image_sink_setcaps (GstBaseSink * bsink, GstCaps * caps)
         case DRM_FORMAT_YUYV:
           video_format = GST_VIDEO_FORMAT_NV16;
           break;
+#ifdef HAVE_NV16_10LE40
         case DRM_FORMAT_NV20:
           video_format = GST_VIDEO_FORMAT_NV16_10LE40;
           break;
+#endif
         default:
           goto invalid_format;
       }

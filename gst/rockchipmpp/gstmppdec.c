@@ -44,8 +44,10 @@ gst_mpp_dec_afbc_drm_fourcc (GstVideoFormat format)
       return DRM_FORMAT_YUV420_10BIT;
     case GST_VIDEO_FORMAT_NV16:
       return DRM_FORMAT_YUYV;
+#ifdef HAVE_NV16_10LE40
     case GST_VIDEO_FORMAT_NV16_10LE40:
       return DRM_FORMAT_NV20;
+#endif
     default:
       return 0;
   }
