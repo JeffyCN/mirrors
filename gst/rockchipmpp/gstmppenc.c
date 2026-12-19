@@ -615,6 +615,10 @@ gst_mpp_enc_stop (GstVideoEncoder * encoder)
 
   gst_object_unref (self->allocator);
 
+#ifdef HAVE_RGA
+  gst_mpp_rga_scratch_free (&self->rga_scratch);
+#endif
+
   if (self->input_state)
     gst_video_codec_state_unref (self->input_state);
 
@@ -1044,7 +1048,7 @@ convert:
 #ifdef HAVE_RGA
   if (gst_mpp_use_rga () &&
       gst_mpp_rga_convert (inbuf, &src_info, gst_buffer_peek_memory (outbuf,
-              0), &dst_info, self->rotation)) {
+              0), &dst_info, self->rotation, &self->rga_scratch)) {
     GST_DEBUG_OBJECT (self, "using RGA converted buffer");
     goto out;
   }

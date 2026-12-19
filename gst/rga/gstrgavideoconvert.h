@@ -24,6 +24,8 @@
 #include <gst/base/gstbasetransform.h>
 #include <gst/video/video.h>
 
+#include "../rockchipmpp/gstrgautil.h"
+
 G_BEGIN_DECLS;
 
 #define GST_TYPE_RGA_VIDEO_CONVERT              (gst_rga_video_convert_get_type ())
@@ -54,9 +56,7 @@ struct _GstRgaVideoConvert
   GstAllocator *heap_alloc;     /* dma heap for the dmabuf output */
   GstBufferPool *pool;
   GstCaps *pool_caps;
-  guint8 *scratch_mem;          /* g_malloc block behind scratch */
-  guint8 *scratch;              /* 64-byte aligned copy of misaligned input */
-  gsize scratch_size;
+  GstRgaScratch scratch;        /* aligned copy of misaligned input */
 };
 
 struct _GstRgaVideoConvertClass

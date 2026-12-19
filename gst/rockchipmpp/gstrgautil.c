@@ -255,6 +255,62 @@ gst_rga_frame_size (guint index, GstVideoInfo * info)
       (gsize) GST_VIDEO_INFO_PLANE_STRIDE (info, last) * rows;
 }
 
+/* The RGA driver mishandles raster reads whose plane-0 user address is
+ * not 16-byte aligned (measured on rk3588, RGA3 raster core: a 10-bit
+ * base at %16==8 reads as garbage, and an 8-bit or RGB base at %16==8
+ * starts the read byte stream eight bytes late, so every converted row
+ * opens with the previous row's tail and the plane lead-in stays
+ * unwritten), and gstreamer system-memory buffers routinely carry such
+ * addresses.  Dma-buf input does not hit this: its mapping is
+ * page-aligned. */
+gboolean
+gst_rga_read_aligned (void *vir_addr, GstVideoInfo * info)
+{
+  return (((guintptr) vir_addr + GST_VIDEO_INFO_PLANE_OFFSET (info, 0)) &
+      0xf) == 0;
+}
+
+void *
+gst_rga_align_read (guint index, void *vir_addr, GstVideoInfo * info,
+    GstRgaScratch * scratch)
+{
+  gsize offset, size;
+  guint p;
+
+  if (gst_rga_read_aligned (vir_addr, info))
+    return vir_addr;
+
+  offset = GST_VIDEO_INFO_PLANE_OFFSET (info, 0);
+  size = gst_rga_frame_size (index, info);
+
+  /* Rebase the copy at the scratch base instead of preserving the
+   * plane-0 offset: an offset that is itself misaligned would keep the
+   * RGA read misaligned, which is exactly what this copy works around. */
+  if (scratch->size < size - offset) {
+    guint8 *mem = g_malloc (size - offset + 64);
+
+    g_free (scratch->mem);
+    scratch->mem = mem;
+    scratch->data = (guint8 *) (((guintptr) mem + 63) & ~(guintptr) 63);
+    scratch->size = size - offset;
+  }
+
+  memcpy (scratch->data, (guint8 *) vir_addr + offset, size - offset);
+  for (p = 0; p < GST_VIDEO_MAX_PLANES; p++)
+    if (info->offset[p] >= offset)
+      info->offset[p] -= offset;
+
+  return scratch->data;
+}
+
+void
+gst_rga_scratch_clear (GstRgaScratch * scratch)
+{
+  g_clear_pointer (&scratch->mem, g_free);
+  scratch->data = NULL;
+  scratch->size = 0;
+}
+
 rga_buffer_t
 gst_rga_wrap_info_vs (guint index, gint fd, void *vir_addr,
     GstVideoInfo * info, gint vstride_override)
